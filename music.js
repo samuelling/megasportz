@@ -144,6 +144,11 @@ const SPORT_TRAD = {
   sprint: [["epinikion", 2], ["olympic", 2]], hurdles: [["olympic", 1]], swimming: [["olympic", 1]], diving: [["olympic", 1]], gymnastics: [["olympic", 1]],
   rhythmic: [["olympic", 1]], figureskating: [["olympic", 1]], speedskating: [["oompah", 1]], cycling: [["musette", 1]], horseracing: [["bugle", 1]],
   ulama: [["mesoam", 1]], cuju: [["luogu", 1]], kemari: [["kemari", 1]], takraw: [["kompang", 1], ["sarama", 1]],
+  longjump: [["epinikion", 1], ["olympic", 1]], triplejump: [["irish", 1], ["olympic", 1]], highjump: [["olympic", 1]], polevault: [["olympic", 1], ["oompah", 1]],
+  shotput: [["pipes", 1], ["olympic", 1]], discus: [["epinikion", 1], ["olympic", 1]], javelin: [["epinikion", 1], ["olympic", 1]], hammer: [["pipes", 1], ["irish", 1]],
+  marathon: [["olympic", 1], ["epinikion", 1]], racewalk: [["olympic", 1]], crosscountry: [["brassband", 1]], decathlon: [["olympic", 2]], caber: [["pipes", 2]],
+  weightlifting: [["olympic", 1], ["zurkhaneh", 1]], rowing: [["brassband", 1], ["olympic", 1]], alpine: [["oompah", 2]], xcski: [["oompah", 1]], skijump: [["oompah", 2]],
+  biathlon: [["oompah", 1]], pentathlon: [["olympic", 1]],
 };
 
 const MSOURCES = [

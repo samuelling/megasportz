@@ -6,13 +6,14 @@ Live at https://linglab.org/megasportz/
 
 - **Pooling window.** A second slider on Step 1 sets how far the blend reaches: from the single nearest sports, through a neighbourhood or a circle of land hundreds or thousands of km wide, out to the whole rules map or every bit of land on Earth.
 
+- **Jumps, throws and lifts.** A ninth game engine, the measured attempt (`FORMS.fld` in `sim.js`): run-ups with a take-off line, throws from a circle with a power meter, a bar that rises each round with countback, and lifts judged by three lights. New traits: the heavy weight, skis and snow, boats, and "the best mark" as a target.
 - **Watch or play.** Step 4 is watched, played against the computer, or played online by two people. Keyboard (arrows/WASD, A = Space/J/Z, B = Shift/K/X), a touch stick and buttons on phones, or a gamepad. Online rooms run on the shared relay (`wss://crush-commando-mp.samuelling.workers.dev/room/megasportz-CODE`); the host's browser runs `Sim`, sends `snap()` about 15 times a second, and the guest sends only inputs. `?room=CODE` joins; `?server=` points at another relay for testing.
 - **Anthem (step 5).** The victory music. 50 traditions, from Pindar's odes and sumo's tower drums to the stadium organ, the goal horn, NFL Films brass and Wimbledon's silence, each written as eleven musical habits with a place, a year and a reason. A sport inherits the music of the places its pieces came from; each habit is spliced from one tradition, a bandleader fixes what cannot be played, and the piece plays on The Mutt's 16-bit sampler (`audio/spc.js`) with a synthesized crowd. Turn on Sound in the match for a sting at every score and the piece at the end.
 - **The match** is drawn as the main event: full width, floodlit stands of fans in both colours, a scoreboard, and a full-screen button.
 
 ## How it works
 
-- **62 real sports**, each scored on **27 traits**: 19 of play (kind of game, object, how it is moved, carrying, offside, what the ground does, contact, scoring target, rhythm, clock, officials and so on) and 8 of kit.
+- **82 real sports**, each scored on **27 traits**: 19 of play (kind of game, object, how it is moved, carrying, offside, what the ground does, contact, scoring target, rhythm, clock, officials and so on) and 8 of kit.
 - **The map** is multidimensional scaling of trait distances (classical MDS refined with SMACOF), so nearness means built alike. Lines show documented borrowing between sports.
 - **The world map** (toggle on Step 1) puts each sport where it was invented or first written down. Tapping a place blends what is played there now, from a hand-built model of regional hotspots (strength 0 to 10) rather than survey data.
 - **The year slider** (1500 BCE to today) works on both maps. Sports enter when first played and some fade; each place's mix changes as sports arrive (dated where known, otherwise spreading from their origin at the speed of the era); and real sports use their rules and kit as they stood that year (about sixty dated changes, from soccer's 1863 offside law to the 1921 striped shirt).
@@ -26,7 +27,7 @@ The Workshop tab has the full controls: map weights, blend sharpness, and a hand
 
 | File | What it holds |
 | --- | --- |
-| `data.js` | Trait definitions with their history notes, the 62 sports, sources |
+| `data.js` | Trait definitions with their history notes, the 82 sports, sources |
 | `world.js` | Country outlines (Natural Earth 1:110m, public domain, via the `world-atlas` package) |
 | `geo.js` | Origin coordinates, the regional popularity model, projection and country lookup |
 | `time.js` | When each sport existed, dated rule and kit changes, the year slider scale |

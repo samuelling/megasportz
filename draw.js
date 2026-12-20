@@ -10,6 +10,7 @@ const SURF = {
   dirt: { a: "#bb8c5c", b: "#ad7f5180", line: "#f6f3e7" },
   mat: { a: "#3767b2", b: "#e3b53c", line: "#f6f3e7" },
   table: { a: "#2f7250", b: "#2a674880", line: "#f6f3e7" },
+  snow: { a: "#f2f5f8", b: "#d9e3ec", line: "#2f6f9f" },
 };
 const ARENA_W = { rect: 62, oval: 76, diamond: 96, ring: 96, strip: 34, box: 58, course: 54, table: 56 };
 
@@ -69,6 +70,7 @@ function drawArena(c, V, surface, shape) {
   if (surface === "mat") { vPoly(c, V, arenaPath(shape, V.W).map(p => [50 + (p[0] - 50) * 0.8, V.W / 2 + (p[1] - V.W / 2) * 0.8]), st.b); }
   else if (surface === "water") { c.strokeStyle = st.b; c.lineWidth = 1; for (let x = 3; x < 100; x += 6) for (let y = (x % 12) ? 2 : 6; y < V.W; y += 9) { const p = V.P(x, y); c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] + s * 1.5, p[1] - s * 0.5, p[0] + s * 3, p[1]); c.stroke(); } }
   else if (surface === "sand" || surface === "dirt") { c.fillStyle = st.b; for (let i = 0; i < 160; i++) { const p = V.P((i * 37.7) % 100, (i * 91.3) % V.W); c.fillRect(p[0], p[1], 1.6, 1.2); } }
+  else if (surface === "snow") { c.fillStyle = st.b; for (let i = 0; i < 70; i++) { const p = V.P((i * 37.7) % 100, (i * 61.3) % V.W); c.beginPath(); c.ellipse(p[0], p[1], s * (2 + (i % 4)), s * 0.7, 0, 0, 7); c.fill(); } }
   else if (surface === "ice") { c.strokeStyle = st.b; c.lineWidth = 1; for (let i = 0; i < 26; i++) { const p = V.P((i * 41.3) % 100, (i * 67.9) % V.W); c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + s * 5, p[1] + s * ((i % 3) - 1)); c.stroke(); } }
   else { for (let x = 0; x < 100; x += 20) vPoly(c, V, [[x, -5], [x, V.W + 5], [x + 10, V.W + 5], [x + 10, -5]], st.b); }
   c.restore();
@@ -82,7 +84,7 @@ function drawArena(c, V, surface, shape) {
 }
 
 // ---------- objects ----------
-const OBJ_R = { big: 1.7, oval: 1.7, hard: 0.85, hollow: 0.95, shut: 1.0, puck: 1.1, disc: 1.8, stone: 1.9, dart: 1.5, none: 0 };
+const OBJ_R = { big: 1.7, oval: 1.7, hard: 0.85, hollow: 0.95, shut: 1.0, puck: 1.1, disc: 1.8, stone: 1.9, dart: 1.5, weight: 1.15, none: 0 };
 function drawObject(c, x, y, r, type, spin) {
   r = Math.max(2.6, r); c.save(); c.translate(x, y); c.lineWidth = Math.max(1, r * 0.16); c.strokeStyle = "#1c2a3a";
   const a = spin || 0;
@@ -94,6 +96,7 @@ function drawObject(c, x, y, r, type, spin) {
   else if (type === "puck") { c.fillStyle = "#14161a"; c.beginPath(); c.ellipse(0, 0, r, r * 0.5, 0, 0, 7); c.fill(); c.strokeStyle = "#5b6068"; c.stroke(); }
   else if (type === "disc") { c.fillStyle = "#f3efe4"; c.beginPath(); c.ellipse(0, 0, r * 1.25, r * 0.5, 0, 0, 7); c.fill(); c.stroke(); c.strokeStyle = "#d2452e"; c.beginPath(); c.ellipse(0, 0, r * 0.7, r * 0.26, 0, 0, 7); c.stroke(); }
   else if (type === "stone") { c.fillStyle = "#8d9299"; c.beginPath(); c.ellipse(0, 0, r, r * 0.7, 0, 0, 7); c.fill(); c.stroke(); c.strokeStyle = "#d2452e"; c.lineWidth = Math.max(1.5, r * 0.3); c.beginPath(); c.moveTo(-r * 0.4, -r * 0.55); c.lineTo(r * 0.4, -r * 0.55); c.stroke(); }
+  else if (type === "weight") { const g = c.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r); g.addColorStop(0, "#9aa0a8"); g.addColorStop(1, "#2c3138"); c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.stroke(); }
   else if (type === "dart") { c.rotate(a); c.strokeStyle = "#1c2a3a"; c.lineWidth = Math.max(1.4, r * 0.22); c.beginPath(); c.moveTo(-r * 1.4, 0); c.lineTo(r * 1.4, 0); c.stroke(); c.fillStyle = "#d2452e"; c.beginPath(); c.moveTo(-r * 1.4, 0); c.lineTo(-r * 0.7, -r * 0.6); c.lineTo(-r * 0.5, 0); c.lineTo(-r * 0.7, r * 0.6); c.closePath(); c.fill(); }
   c.restore();
 }
@@ -122,6 +125,8 @@ function drawFigure(c, px, py, h, K, o) {
   }
   if (loco === "horse" && !o.dry) drawHorse(c, u, ph, pose === "run", face);
   if (loco === "wheel" && !o.dry) drawBike(c, u, ph, face);
+  if (loco === "ski" && !o.dry) drawSkis(c, u, ph, face, pose);
+  if (loco === "boat" && !o.dry) { drawBoat(c, u, ph, face); c.beginPath(); c.rect(-u * 2, -u * 3, u * 4, u * 2.8); c.clip(); c.translate(0, u * 0.3); if (pose === "run") pose = "row"; }
   if (o.rot) { c.translate(0, -u * 0.5); c.rotate(o.rot); c.translate(0, u * 0.5); }
   if (pose === "down") { c.translate(0, -u * 0.09); c.rotate(Math.PI / 2 * face); c.translate(0, u * 0.1); }
   c.scale(face, 1);
@@ -222,6 +227,7 @@ function drawFigure(c, px, py, h, K, o) {
   const armL = 0.33 * u; let aA = [0.12, -0.12];
   if (pose === "run") aA = [-la * 0.9, la * 0.9]; if (pose === "reach") aA = [2.75, -2.75]; if (pose === "swing") aA = [o.toolA != null ? o.toolA : 1.9, -0.4]; if (pose === "hold") aA = [1.0, 0.8];
   if (pose === "guard") aA = [2.1, 1.7]; if (pose === "kick") aA = [-0.7, 0.9]; if (pose === "lunge") aA = [1.55, -0.9]; if (pose === "swim") aA = [2.6 + Math.sin(ph) * 0.5, 1.2 + Math.sin(ph + 3) * 0.6]; if (pose === "squat") aA = [0.8, 0.8];
+  if (pose === "row") aA = [1.25 + Math.sin(ph * 0.6) * 0.45, 1.25 + Math.sin(ph * 0.6) * 0.45];
   const hands = [];
   [1, -1].forEach((sg, i) => {
     const a = aA[i], sx = sg * tw * 0.45, sy = shY + 0.035 * u, ex = sx + Math.sin(a) * armL, ey = sy + Math.cos(a) * armL;
@@ -269,6 +275,20 @@ function drawHorse(c, u, ph, moving, face) {
   c.beginPath(); c.moveTo(0.3 * H, by - 0.1 * H); c.lineTo(0.56 * H, by - 0.46 * H); c.lineTo(0.76 * H, by - 0.36 * H); c.lineTo(0.72 * H, by - 0.26 * H); c.lineTo(0.56 * H, by - 0.26 * H); c.lineTo(0.44 * H, by + 0.06 * H); c.closePath(); c.fill();
   c.strokeStyle = "#2b2118"; c.lineWidth = 0.05 * H; c.beginPath(); c.moveTo(-0.44 * H, by - 0.08 * H); c.quadraticCurveTo(-0.62 * H, by, -0.56 * H, by + 0.26 * H); c.stroke();
   c.fillStyle = ink; c.beginPath(); c.arc(0.66 * H, by - 0.36 * H, 0.018 * H, 0, 7); c.fill();
+  c.restore();
+}
+function drawSkis(c, u, ph, face, pose) {
+  c.save(); c.scale(face, 1); c.strokeStyle = "#d2452e"; c.lineWidth = Math.max(1.4, 0.035 * u); c.lineCap = "round";
+  const sw = pose === "run" ? Math.sin(ph) * 0.12 * u : 0;
+  [[-0.05, sw], [0.06, -sw]].forEach(([dx, sh]) => { c.beginPath(); c.moveTo((-0.42 + dx) * u + sh, -0.01 * u); c.lineTo((0.46 + dx) * u + sh, -0.01 * u); c.quadraticCurveTo((0.56 + dx) * u + sh, -0.01 * u, (0.58 + dx) * u + sh, -0.07 * u); c.stroke(); });
+  c.restore();
+}
+function drawBoat(c, u, ph, face) {
+  c.save(); c.scale(face, 1); const ink = "#1c2a3a";
+  c.strokeStyle = "#e9dfc6"; c.lineWidth = Math.max(1.2, 0.03 * u); const oa = Math.sin(ph * 0.6) * 0.5;
+  c.beginPath(); c.moveTo(0.05 * u, -0.42 * u); c.lineTo(0.05 * u + Math.cos(oa + 2.5) * 0.6 * u, -0.42 * u + Math.sin(oa + 2.5) * 0.2 * u + 0.34 * u); c.stroke();
+  c.fillStyle = "#f4efe2"; c.strokeStyle = ink; c.lineWidth = Math.max(1, 0.02 * u);
+  c.beginPath(); c.moveTo(-0.5 * u, -0.08 * u); c.quadraticCurveTo(0, 0.1 * u, 0.5 * u, -0.08 * u); c.lineTo(0.46 * u, -0.2 * u); c.lineTo(-0.46 * u, -0.2 * u); c.closePath(); c.fill(); c.stroke();
   c.restore();
 }
 function drawBike(c, u, ph, face) {

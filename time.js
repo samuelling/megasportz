@@ -13,6 +13,9 @@ const EXIST = {
   lacrosse: [[1100, 9999]],                   // played by Haudenosaunee and other nations centuries before Beers' rules
   takraw: [[1450, 9999]],                     // sepak raga is described in 15th-century Malacca
   handball: [[1898, 9999]],                   // Danish rules of 1898
+  longjump: [[-708, 393], [1850, 9999]],      // the pentathlon's jump; then 19th-century school and university sports
+  discus: [[-708, 393], [1870, 9999]],        // the pentathlon's throw; revived in Greece and Germany before 1896
+  javelin: [[-708, 393], [1870, 9999]],       // the pentathlon's throw; revived by Swedes and Finns
 };
 function existsAt(id, Y) { const iv = EXIST[id] || [[SPORT[id].year, 9999]]; return iv.some(r => Y >= r[0] && Y <= r[1]); }
 function startOf(id) { return (EXIST[id] || [[SPORT[id].year]])[0][0]; }
@@ -26,6 +29,12 @@ const HIST_GENERIC = [
 
 // Sport by sport: [in force from, gene, earlier value, note]. The earlier value applies before that year.
 const HIST = {
+  highjump: [
+    [1965, "surface", "sand", "Until foam landing pits spread in the 1960s, high jumpers came down on sawdust, sand or wood chips, so everyone had to land on their feet or hands. The back-first flop was possible but unsurvivable."],
+  ],
+  pentathlon: [
+    [2025, "loco", "horse", "Until Paris 2024 the third event was show jumping on a horse drawn by lot, with twenty minutes to get acquainted. It was replaced by an obstacle course."],
+  ],
   soccer: [
     [1866, "offside", "backward", "The first Football Association laws (1863) put out of play any attacker ahead of the ball, exactly as in rugby: the ball went forward by dribbling or kicking, never by passing. The three-defender rule of 1866 changed that."],
     [1871, "keeper", "n", "The laws did not name a goalkeeper until 1871."],

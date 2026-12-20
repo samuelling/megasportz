@@ -2,8 +2,8 @@
 "use strict";
 (function () {
   const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const FORMCOL = { inv: "#2f7d4f", net: "#7b5ea7", wall: "#a06bb0", str: "#8a5a2b", tgt: "#2f6f9f", cmb: "#c23b2e", race: "#5b6b7a", jdg: "#c0568f" };
-  const FORMNAME = { inv: "Invasion", net: "Net", wall: "Wall", str: "Striking", tgt: "Target", cmb: "Combat", race: "Race", jdg: "Judged" };
+  const FORMCOL = { inv: "#2f7d4f", net: "#7b5ea7", wall: "#a06bb0", str: "#8a5a2b", tgt: "#2f6f9f", cmb: "#c23b2e", race: "#5b6b7a", jdg: "#c0568f", fld: "#a3672f" };
+  const FORMNAME = { inv: "Invasion", net: "Net", wall: "Wall", str: "Striking", tgt: "Target", cmb: "Combat", race: "Race", jdg: "Judged", fld: "Measured" };
   const cfg = Object.assign({}, MAPCFG);
   const wp0 = GEO.proj(22, 79);
   const st = { pos: null, posT: null, pos0: null, year: NOW, era: null, popNow: {}, tintCv: null, tintY: null, mode: "space", pins: { space: { x: 0.42, y: 0.36 }, world: { x: wp0[0], y: wp0[1] } }, pin: null, place: null, ll: null, scr: {}, reroll: 0, ov: {}, S: null, rb: null, sim: null, panel: "map", zoom: 1, vx: 0.5, vy: 0.5, picked: null, speed: 1, paused: false, caps: [] };
@@ -325,6 +325,7 @@
     cmb: "Stick in and out, A to strike when in range, hold B to guard.",
     race: "Tap A and B as fast as you can. B jumps a barrier. Don't move before the gun.",
     jdg: "A to take off at the end of the run-up, B for each twist in the air, A again just before landing.",
+    fld: "Run-ups: tap B to build speed and press A right at the line. Throws from a circle: hold A and let go with the meter in the green. Lifts: hold A to pull and let go with the bar in the green.",
   };
   const net = { ws: null, code: null, id: null, n: 0, role: null, peers: new Map(), ready: false, peerCount: 0, lastSnap: 0, S: null, err: "" };
   function startMatch() {
@@ -337,7 +338,7 @@
     st.sim.onSay = (text, k) => { st.caps.unshift({ text, k }); st.caps.length = Math.min(st.caps.length, 4); renderCaps(); if (net.role === "host" && net.ready) netSend({ k: "cap", text, kk: k }); };
     sizeMatch(); renderCaps(); billing();
     const n = S.genes.team.v, shown = st.sim.nShow, f = S.genes.form.v;
-    $("matchfine").textContent = (n > shown && !["race", "jdg", "cmb", "tgt"].includes(f) ? "Showing " + shown + " a side of the " + n + " so you can see what is going on. " : "") + "Every line under the pitch names the rule that just did something.";
+    $("matchfine").textContent = (n > shown && !["race", "jdg", "cmb", "tgt", "fld"].includes(f) ? "Showing " + shown + " a side of the " + n + " so you can see what is going on. " : "") + "Every line under the pitch names the rule that just did something.";
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
   }
   function billing() {
@@ -352,7 +353,7 @@
     $("capbox").innerHTML = `<div class="now">${esc(c[0].text)}</div><div class="rule">${tagOf(c[0].k)}</div>` + c.slice(1, 3).map(o => `<div class="old">${esc(o.text)}</div>`).join("");
   }
   function hud() {
-    const m = st.sim, c = m.cols, fmt = v => Number.isInteger(v) ? v : v.toFixed(1);
+    const m = st.sim, c = m.cols, fmt = v => Number.isInteger(v) ? v : (m.def === FORMS.fld && v < 50 ? v.toFixed(2) : v.toFixed(1));
     $("hud").innerHTML = `<div class="tm"><span class="sw" style="background:${c[0][0]}"></span>${esc(m.names[0])}</div><div><div class="sc">${fmt(m.score[0])} – ${fmt(m.score[1])}</div><div class="ck">${esc(m.over ? "final" : m.clockTxt || "")}</div></div><div class="tm">${esc(m.names[1])}<span class="sw" style="background:${c[1][0]}"></span></div>`;
   }
   // The stands: terraces round the pitch, fans in both colours, who jump when their side scores and wave at the end.
@@ -439,7 +440,7 @@
   function renderNotes() {
     $("notes").innerHTML = `<h3>What this is</h3>
 <p>The philosopher Bernard Suits defined playing a game as “the voluntary attempt to overcome unnecessary obstacles.” A game has a goal you could reach easily (put the ball in the hole), rules that forbid the easy way (not with your hands, from 400 yards, with a stick), and players who accept those rules only because without them there would be no game. He called that acceptance the lusory attitude.</p>
-<p>If that is right, the rules of any sport are a list of obstacles that could have been otherwise. This page tests the idea. It takes 62 real sports, breaks each into the same 27 traits, and lets you recombine them.</p>
+<p>If that is right, the rules of any sport are a list of obstacles that could have been otherwise. This page tests the idea. It takes 82 real sports, breaks each into the same 27 traits, and lets you recombine them.</p>
 <h3>How the map is made</h3>
 <p>Each sport is scored on 19 traits of play (what kind of game it is, what the object is, how it may be moved, whether you can run with it, what happens when it hits the ground, how you score, who decides) and 8 traits of kit. Two sports are close on the map when many traits match; the layout is multidimensional scaling of those distances, so only nearness means anything, not left or right. Physical education teachers sort games into four families by their central problem (invasion, net and wall, striking and fielding, target); those families show up here as continents without being told to.</p>
 <p>Put the pin down and the nearest sports are weighted by distance and by how widely they are played. The kind of game is decided by vote. Every other trait is inherited from one neighbour, drawn in proportion to its weight, which is why each rule in the rulebook names its donor. Where two inherited rules cannot coexist (skates on sand, a table for eleven a side) a committee amends one and says so.</p>
@@ -466,6 +467,9 @@
 </ul>
 <p>This is the clearest test of arbitrariness on the page. The same named sport, a few decades apart, would land in different places on the map.</p>
 <p>Caveats specific to time: a sport's period rules are applied worldwide, so 1000 CE wrestling is one thing everywhere; arrival dates are rounded and many are estimates; folk games before codification are represented only where a dataset sport stands in for them (mob football, lacrosse, sepak raga), so most of the world's traditional games are missing, and pre-modern Africa, Australia and the Pacific in particular look emptier than they were.</p>
+<h3>Jumps, throws and lifts</h3>
+<p>Twenty individual sports joined the map later: the eight jumps and throws of athletics, the marathon, race walking, cross country and the decathlon, the caber toss, weightlifting, rowing, alpine and cross-country skiing, ski jumping, biathlon and the modern pentathlon. Most of them needed a ninth kind of game, the <b>measured attempt</b>: nobody defends, you get a few tries, and a tape, a bar or three referees' lights decide. They land together in their own corner of the rules map, between the races and the judged sports, and they turn up in blends wherever the map leans that way.</p>
+<p>They are the best evidence on the page that rules are chosen. The men's javelin was redesigned in 1986, its centre of gravity moved forward, because throwers had got too good for the stadium; the 104.80 metre record set before the change can never be beaten. The marathon is 42.195 km because the 1908 London course ran from Windsor Castle to the royal box. The Fosbury flop became possible only when foam replaced the sawdust pit. The caber toss is not about distance at all. Weightlifting dropped the press in 1972 because its judges could no longer agree what a press was. And ski jumpers who spread their skis in a V flew further and were marked down for it until the judges gave in.</p>
 <h3>Playing it</h3>
 <p>Step 4 can be watched or played. <b>Play the computer</b> hands you the home side; the computer still plays everyone else on it, and you take over whoever matters at that moment: the ball carrier or the nearest chaser, the receiver, the batter or pitcher, the thrower, the fighter, the runner, the diver. Every engine gets the same two buttons. A is the main act (shoot, hit, swing, throw, strike, take off) and B the second one (pass, switch, guard, jump, twist). The rules still bite you: in a one-touch sport the ball must leave your feet in under half a second, a must-pass restart cannot be shot, a tap before the gun is a false start.</p>
 <p><b>Play online</b> opens a room with a four-letter code on the same small Cloudflare relay Beat-Off and Crush Commando use. The host's browser runs the match and the rules, and sends the picture about fifteen times a second; the second player sends only their stick and buttons, so the two of you can never disagree about what happened. The second player also gets the host's sport, whatever their own map says. Anyone else who joins watches, and steps in if a player leaves.</p>

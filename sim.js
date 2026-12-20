@@ -3,7 +3,7 @@
 "use strict";
 
 const FIGH = n => n <= 2 ? 10 : n <= 4 ? 8.6 : n <= 7 ? 7.4 : 6.4;
-const LOCO_SP = { foot: 1, skate: 1.3, horse: 1.35, swim: 0.62, wheel: 1.2 };
+const LOCO_SP = { foot: 1, skate: 1.3, horse: 1.35, swim: 0.62, wheel: 1.2, ski: 1.25, boat: 0.95 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const COLNAME = { "#c8362b": "Reds", "#1f4e8c": "Blues", "#1d7a4c": "Greens", "#e2a21f": "Golds", "#5a3b8c": "Purples", "#111418": "Blacks", "#d9622b": "Oranges", "#0f7d86": "Teals", "#8c1f3f": "Maroons", "#f4efe2": "Whites", "#6fb3d9": "Skies", "#3c4b2a": "Olives", "#f4f1e6": "Whites" };
@@ -54,7 +54,7 @@ Sim.prototype.humanMove = function (dt) {
 Sim.prototype.mark = function (x, y, dur, col) { this.marks = (this.marks || []).filter(k => k.until > this.t); this.marks.push({ x, y, until: this.t + dur, col: col || "#ffcf4a" }); };
 // What the guest needs to draw the host's match
 const SNAP_A = ["x", "y", "z", "pose", "face", "phase", "act", "actPose", "down", "rot", "tag", "tagT", "tool", "toolAng", "bench", "out", "dry", "idle", "team", "role", "noTool", "num", "skin", "cols", "plain", "cards", "cardT", "i"];
-const SNAP_M = ["score", "clockTxt", "lying", "pins", "gateAt", "pinsDown", "flash", "over", "marks", "aim", "prompts", "W", "poss", "tot", "heat", "pts", "tableH", "phase", "t", "turn"];
+const SNAP_M = ["score", "clockTxt", "lying", "pins", "gateAt", "pinsDown", "flash", "over", "marks", "aim", "prompts", "fv", "W", "poss", "tot", "heat", "pts", "tableH", "phase", "t", "turn"];
 Sim.prototype.snap = function () {
   const o = {}; SNAP_M.forEach(k => { if (this[k] !== undefined) o[k] = this[k]; });
   o.cardsJ = this.def === FORMS.jdg ? this.cards : undefined;
@@ -1016,7 +1016,7 @@ FORMS.race = {
       for (const ou of m.obst) {
         const du = a.u - ou; if (m.tgt === "pins" && Math.abs(du) < 0.03) a.z = (1 - Math.abs(du) / 0.03) * m.figH * 0.6;
         const jumped = m.isHum(a) && m.t - (a.jumpT || -9) < 0.45;
-        if (before < ou && a.u >= ou && (m.isHum(a) ? !jumped && m.R() < 0.85 : m.R() < 0.1)) {
+        if (before < ou && a.u >= ou && (m.isHum(a) ? !jumped && m.R() < 0.85 : m.R() < (m.tgt === "hoop" ? 0.04 : 0.1))) {
           if (m.tgt === "hoop") { a.out = true; a.tag = "DQ"; a.tagT = m.t + 99; m.say("Missed a gate: disqualified.", "target"); }
           else if (m.ground === "dead") { a.out = true; a.down = 99; m.say("Clipped the barrier and fell. In this sport a fall ends your race.", "ground"); }
           else { a.stun = 0.7; a.down = 0.6; m.say("Clipped a barrier: it costs time, not the race.", "target"); }
@@ -1041,6 +1041,247 @@ FORMS.race = {
     else { const s = racePath(m, 1, -0.7), e = racePath(m, 1, n - 0.3); vLine(c, V, [s.x, s.y], [e.x, e.y], "#fbf8ee", 3); if (m.lanes && m.shape !== "course") for (let l = 0; l <= n; l++) { const a = racePath(m, 0, l - 0.5), b = racePath(m, 1, l - 0.5); vLine(c, V, [a.x, a.y], [b.x, b.y], "rgba(255,255,255,.5)", 1); } }
   },
 };
+
+// =====================================================================================
+// MEASURED: jumps, throws and lifts. Everyone gets attempts; a tape, a bar or the referees' lights decide.
+// =====================================================================================
+function fldMode(m) {
+  const g = m.g, o = g("object");
+  if (o === "weight" && ["mat", "court"].includes(g("surface")) && ["rect", "box"].includes(m.shape)) return "lift";
+  if (g("target") === "pins") return "bar";
+  return o === "none" ? "jump" : "throw";
+}
+function fldFmt(m, v) { return m.mode === "lift" ? Math.round(v) + " kg" : (v >= 50 ? v.toFixed(1) : v.toFixed(2)) + " m"; }
+function fldPts(m, v) { return v == null ? 0 : Math.round(1000 * Math.pow(Math.max(0, v) / m.rng[1], 1.6)); }
+function fldScore(m) {
+  for (let t = 0; t < 2; t++) {
+    const mine = m.order.filter(a => a.team === t && a.best != null);
+    m.score[t] = m.tiered ? mine.reduce((s, a) => s + fldPts(m, a.best), 0) : mine.length ? Math.round(Math.max(...mine.map(a => a.best)) * 100) / 100 : 0;
+  }
+}
+function fldGeo(m) {   // where the attempt starts, where it is let go, and how far the measured ground runs
+  const c = m.W / 2;
+  if (m.mode === "jump") return { sx: 95, sy: c, rx: 58, ry: c, far: m.ski ? 8 : 24 };
+  if (m.mode === "bar") return { sx: 92, sy: c - 12, rx: 53, ry: c - 2.5 };
+  if (m.mode === "lift") return { sx: 56, sy: c, rx: 56, ry: c };
+  return m.runUp ? { sx: 95, sy: c, rx: 70, ry: c, far: 8 } : { sx: 79, sy: c, rx: 79, ry: c, far: 8 };
+}
+function fldEnd(m) {
+  fldScore(m);
+  if (m.score[0] === m.score[1] && m.score[0] > 0) {   // countback: fewer failures wins
+    const f = t => m.order.filter(a => a.team === t).reduce((s, a) => s + (a.fails || 0) + (a.fouls || 0), 0), f0 = f(0), f1 = f(1);
+    if (f0 !== f1) { const w = f0 < f1 ? 0 : 1; m.finish("Level on the best mark. " + m.names[w] + " win on countback: fewer failed attempts."); m.over.w = w; return; }
+  }
+  m.finish();
+}
+function fldNext(m) {
+  if (m.over) return;
+  m.fv.meter = null; m.fv.lights = null; m.fv.aim = null;
+  // whose turn: round robin; in a bar event the same jumper stays until they clear or go out
+  let a = null;
+  if (m.mode === "bar") {
+    if (m.cur && !m.cur.out && !m.cur.cleared && m.cur.tries < 3) a = m.cur;
+    else {
+      const left = m.order.filter(o => !o.out && !o.cleared && o.tries === 0 && !o.passed);
+      if (left.length) a = left[0];
+      else {
+        const alive = m.order.filter(o => !o.out);
+        if (alive.length === 0 || (alive.length === 1 && m.order.some(o => o.out) && alive[0].best != null && m.heightN > 2)) return fldEnd(m);
+        if (m.barH >= m.rng[1] + m.barStep * 1.5 || m.heightN >= 9) return fldEnd(m);
+        m.barH = Math.round((m.barH + m.barStep) * 100) / 100; m.heightN++; m.fv.bar = m.barH; m.fv.barDown = 0;
+        alive.forEach(o => { o.cleared = false; o.tries = 0; });
+        m.say("The bar goes up to " + fldFmt(m, m.barH) + ".", "clock");
+        return m.after(1.4, () => fldNext(m));
+      }
+    }
+  } else {
+    while (true) {
+      if (m.turnN >= m.order.length) { m.turnN = 0; m.round++; }
+      if (m.round > m.rounds) { return fldEnd(m); }
+      const o = m.order[m.turnN++];
+      if (o.skip) { o.skip = 0; m.say(m.names[o.team] + " " + o.num + " sits this attempt out for the earlier foul.", "penalty"); continue; }
+      a = o; break;
+    }
+  }
+  m.cur = a; const G = fldGeo(m);
+  m.order.forEach(o => { if (o !== a) { o.tx = o.hx; o.ty = o.hy; o.z = 0; o.rot = 0; } });
+  a.x = a.tx = G.sx; a.y = a.ty = G.sy; a.z = 0; a.rot = 0; a.face = 1; a.act = 0.8; a.actPose = m.mode === "lift" ? "stand" : "reach";
+  if (m.hasObj && m.mode === "throw") { m.ball.vis = true; m.give(a); m.carryLook = m.carry === "onetouch" ? "notravel" : "free"; }
+  if (m.mode === "lift") m.fv.kg = a.kgNext;
+  const H = m.humTeam(a.team); if (H) { m.ctl[a.team].cur = a; m.ctl[a.team].taps = []; m.ctl[a.team].edge.a = 0; m.ctl[a.team].edge.b = 0; }
+  m.phase = "ready"; m.pt = 0; m.att = { take: null, sp: 0, pow: 0, charging: false, hold: 0 };
+  m.say((m.mode === "bar" ? "Attempt " + (a.tries + 1) + " at " + fldFmt(m, m.barH) + "." : m.mode === "lift" ? m.names[a.team] + " " + a.num + " for " + fldFmt(m, a.kgNext) + "." : "Round " + m.round + " of " + m.rounds + ": " + m.names[a.team] + " " + a.num + ".") + (m.g("restart") === "salute" ? " A salute to the officials." : ""), "restart");
+}
+function fldFoul(m, a, why) {
+  const p = m.pen; a.fouls = (a.fouls || 0) + 1;
+  if (p === "cards" && a.fouls === 1) { m.say(why + " A warning this time; the attempt stands.", "penalty"); return "warn"; }
+  if (p === "freeshot") { m.say(why + " Under these rules the attempt is simply taken again.", "penalty"); return "again"; }
+  if (p === "yardage") { m.say(why + " Measured from a metre further back.", "penalty"); return "back"; }
+  if (p === "sinbin") { a.skip = 1; m.say(why + " No mark, and the next attempt is lost too.", "penalty"); return "void"; }
+  m.say(why + " Foul: no mark.", "penalty"); return "void";
+}
+function fldLand(m, a, q, foul) {
+  // q 0..1 quality of the attempt; foul: a reason string or null
+  const G = fldGeo(m), c = m.W / 2;
+  let v = m.rng[0] + (m.rng[1] - m.rng[0]) * clamp(q, 0, 1.06), res = foul ? fldFoul(m, a, foul) : "ok";
+  if (res === "back") v = Math.max(0, v - (m.mode === "jump" && m.ski ? 10 : 1));
+  if (res === "again") { m.turnN = Math.max(0, m.turnN - 1); return m.after(1.8, () => fldNext(m)); }
+  if (res === "void") { m.fv.flags.push({ x: a.x, y: a.y, txt: "×", team: a.team, t: m.t }); return m.after(1.8, () => fldNext(m)); }
+  v = Math.round(v * 100) / 100;
+  const pb = a.best == null || v > a.best; if (pb) a.best = v;
+  m.fv.flags = m.fv.flags.filter(f => f.team !== a.team || f.i !== a.i); m.fv.flags.push({ x: m.landX, y: m.landY, txt: fldFmt(m, v), team: a.team, i: a.i, t: m.t });
+  fldScore(m); m.flash = { team: a.team, t: m.t };
+  m.say(fldFmt(m, v) + (pb && a.best === v ? (m.order.every(o => o === a || o.best == null || o.best < v) ? ". That leads." : ".") : ". Short of their best.") + (m.tiered ? " Worth " + fldPts(m, v) + " points on the table." : ""), "scoring");
+  m.after(2.0, () => fldNext(m));
+}
+FORMS.fld = {
+  init(m) {
+    const g = m.g; m.W = 44; const c = m.W / 2;
+    m.mode = fldMode(m); m.pole = m.mode === "bar" && g("tool") === "stick"; m.ski = g("loco") === "ski";
+    m.nShow = Math.min(g("team"), m.mode === "bar" ? 2 : 3); m.figH = 9; m.extraTop = m.pole ? 30 : m.mode === "bar" ? 14 : m.mode === "throw" ? 18 : m.ski ? 16 : 8;
+    m.tiered = g("scoring") === "tiered"; m.pen = g("penalty"); m.carry = g("carry"); m.ground = g("ground"); m.hasObj = g("object") !== "none";
+    m.runUp = m.mode === "jump" || m.mode === "bar" || (m.mode === "throw" && m.carry === "free");
+    const o = g("object");
+    m.rng = m.mode === "lift" ? [150, 255] : m.mode === "bar" ? (m.pole ? [4.6, 6.2] : [1.85, 2.42]) : m.mode === "jump" ? (m.ski ? [95, 140] : [6.6, 8.7]) : o === "dart" ? (g("tool") === "bow" ? [60, 95] : [70, 92]) : o === "weight" ? (m.carry === "bounce" ? [58, 82] : [16, 23]) : [40, 75];
+    m.ball.vis = false; m.order = []; const all = [[], []];
+    for (let t = 0; t < 2; t++) for (let i = 0; i < m.nShow; i++) { const a = m.mk(t, i, 97, c + (t ? 1 : -1) * (12 + i * 4.5)); a.hx = a.x; a.hy = a.y; a.noTool = !m.pole; a.skill = 0.72 + m.R() * 0.28; a.best = null; a.tries = 0; a.kgNext = Math.round((m.rng[0] + m.R() * 18) / 5) * 5; all[t].push(a); }
+    for (let i = 0; i < m.nShow; i++) { m.order.push(all[0][i]); m.order.push(all[1][i]); }
+    m.judges = []; for (let j = 0; j < (m.mode === "lift" ? 3 : 2); j++) { const of = m.mk(0, 90 + j, m.mode === "lift" ? 40 + j * 8 : 50 + j * 16, m.mode === "lift" ? 4 : 3.5, "official"); of.kit = m.offKit; of.cols = [m.offKit.c1, m.offKit.c2]; of.noTool = true; of.face = 1; m.judges.push(of); }
+    m.round = 1; m.rounds = 3; m.turnN = 0; m.heightN = 0; m.fv = { flags: [], bar: null, barDown: 0, kg: null, meter: null, lights: null };
+    if (m.mode === "bar") { m.barStep = Math.round((m.rng[1] - m.rng[0]) / 4 * 100) / 100; m.barH = m.rng[0]; m.fv.bar = m.barH; m.order.forEach(a => { a.cleared = false; a.tries = 0; }); }
+    if (m.mode === "lift") m.extras.push({ x: 56.2, draw: cx => { const V = m.V, z = m.fv.barZ != null ? m.fv.barZ : 1.6; vLine(cx, V, [56, c - 7, z], [56, c + 7, z], "#3a4048", 2.4); [-6.2, 6.2].forEach(dy => { const p = V.P(56, c + dy, z), r = V.s * (1.1 + (m.fv.kg || 150) / 220); cx.fillStyle = dy < 0 ? "#c8362b" : "#1f4e8c"; cx.strokeStyle = "#1c2a3a"; cx.lineWidth = 1.2; cx.beginPath(); cx.ellipse(p[0], p[1], r * 0.45, r, 0, 0, 7); cx.fill(); cx.stroke(); }); } });
+    if (m.pole) m.extras.push({ x: 300, draw: cx => { const a = m.cur; if (!a || !["run", "air"].includes(m.phase)) return; const V = m.V, hz = a.z + m.figH * 0.85; if (m.phase === "run") vLine(cx, V, [a.x - 1, a.y, hz], [a.x - 13, a.y + 1.5, hz - 3], "#e2a21f", 2.4); else { const u = Math.min(1, m.pt / 1.1); if (u < 0.55) vLine(cx, V, [49.5, c - 0.5, 0], [a.x, a.y, hz], "#e2a21f", 2.4); } } });
+    m.extras.push({ x: 301, draw: cx => {   // landing flags, the power meter and the referees' lights
+      const V = m.V; cx.font = "800 " + Math.max(10, V.s * 2.8) + "px 'Avenir Next Condensed','Arial Narrow',sans-serif"; cx.textAlign = "center";
+      m.fv.flags.forEach(f => { const p = V.P(f.x, f.y, 0), q = V.P(f.x, f.y, 5); cx.strokeStyle = "#1c2a3a"; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke(); cx.fillStyle = m.cols[f.team][0]; cx.fillRect(q[0], q[1], V.s * 3, V.s * 1.8); cx.fillStyle = "#1c2a3a"; cx.fillText(f.txt, q[0] + V.s * 1.5, q[1] - V.s * 0.8); });
+      if (m.fv.meter != null && m.cur) { const p = V.P(m.cur.x, m.cur.y, m.figH * 1.5), w = V.s * 12, h = V.s * 1.7, x0 = p[0] - w / 2; cx.fillStyle = "rgba(28,42,58,.75)"; cx.fillRect(x0, p[1], w, h); const lo = m.mode === "lift" ? 0.78 : 0.68, hi = m.mode === "lift" ? 0.92 : 0.86; cx.fillStyle = "rgba(127,224,120,.75)"; cx.fillRect(x0 + w * lo, p[1], w * (hi - lo), h); cx.fillStyle = "#ffcf4a"; cx.fillRect(x0, p[1] + h * 0.2, w * clamp(m.fv.meter, 0, 1), h * 0.6); }
+      if (m.fv.lights) m.judges.forEach((o, j) => { const p = V.P(o.x, o.y, m.figH * 1.35); cx.fillStyle = m.fv.lights[j] ? "#fbf8ee" : "#d2452e"; cx.strokeStyle = "#1c2a3a"; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(p[0], p[1], V.s * 1.4, 0, 7); cx.fill(); cx.stroke(); });
+    } });
+    m.after(0.6, () => fldNext(m));
+  },
+  step(m, dt) {
+    const a = m.cur, c = m.W / 2; if (!a || m.phase === "wait") return;
+    const t = a.team, H = m.humTeam(t), C = H ? m.ctl[t] : null, G = fldGeo(m);
+    if (H) C.cur = a;
+    if (!H) m.setPrompt(-1, ""); else m.setPrompt(1 - t, "");
+    m.pt += dt;
+    m.clockTxt = m.mode === "bar" ? "bar " + fldFmt(m, m.barH) : m.mode === "lift" ? "attempt " + Math.min(m.round, 3) + " of 3" : "round " + Math.min(m.round, m.rounds) + " of " + m.rounds;
+    // ---------- a lift: hold A to pull, let go with the bar in the green
+    if (m.mode === "lift") {
+      if (m.phase === "ready") { a.idle = "squat"; m.fv.barZ = 1.6; if (m.pt > 0.9) { m.phase = "pull"; m.pt = 0; m.fv.meter = H ? 0 : null; } return; }
+      if (m.phase === "pull") {
+        const hard = (a.kgNext - m.rng[0]) / (m.rng[1] - m.rng[0]);
+        let done = false, ok = false;
+        if (H) {
+          m.setPrompt(t, "Hold A to pull · let go with the bar in the green");
+          if (C.held.a) m.att.hold = Math.min(1.15, m.att.hold + dt * (0.9 - hard * 0.35)); else if (m.att.hold > 0.05) { done = true; ok = m.att.hold >= 0.78 && m.att.hold <= 0.92; }
+          if (m.att.hold >= 1.12) { done = true; ok = false; }
+          if (m.pt > 7 && !done) { done = true; ok = false; }
+          m.fv.meter = m.att.hold; m.fv.barZ = 1.6 + m.figH * 1.05 * Math.min(1, m.att.hold);
+        } else { const u = Math.min(1, m.pt / 1.3); m.fv.barZ = 1.6 + m.figH * 1.05 * u; if (u >= 1) { done = true; ok = m.R() < clamp(1.15 - hard * 0.95 - (1 - a.skill) * 0.9, 0.08, 0.95); } }
+        a.act = 0.1; a.actPose = m.fv.barZ > m.figH * 0.8 ? "reach" : "squat";
+        if (!done) return;
+        m.phase = "wait"; m.fv.meter = null;
+        const lights = [0, 1, 2].map(() => ok ? m.R() > 0.06 : m.R() < 0.15), good = lights.filter(Boolean).length >= 2; m.fv.lights = lights;
+        if (!good) { m.fv.barZ = 1.6; a.act = 0.8; a.actPose = "squat"; }
+        a.kgNext = good ? a.kgNext + 5 + Math.round(m.R()) * 5 : a.kgNext;
+        if (good) { a.best = Math.max(a.best || 0, m.fv.kg); fldScore(m); m.flash = { team: t, t: m.t }; m.say(lights.filter(Boolean).length + " white lights: " + fldFmt(m, m.fv.kg) + " counts.", "officials"); }
+        else m.say(ok ? "Up, but two referees saw a press-out. Red lights: no lift." : "Dropped. No lift.", "officials");
+        return m.after(2.0, () => { m.fv.barZ = 1.6; fldNext(m); });
+      }
+      return;
+    }
+    // ---------- runs, spins, flights
+    if (m.phase === "ready") { a.idle = "stand"; if (m.pt > 0.8) { m.phase = m.runUp ? "run" : "spin"; m.pt = 0; m.runT0 = m.t; m.u = 0; } return; }
+    if (m.phase === "run") {
+      let sp = 0.75 + a.skill * 0.25;
+      if (H) { C.taps = C.taps.filter(x => x > m.t - 1); sp = 0.45 + Math.min(1, C.taps.length / 7) * 0.65; m.att.sp = Math.max(m.att.sp * 0.9, sp); m.setPrompt(t, "Tap B to run · A to " + (m.mode === "throw" ? "let go" : "take off") + " at the line"); if (m.press(t, "a") && m.att.take == null) m.att.take = m.u; }
+      m.u = Math.min(1.08, m.u + dt * sp / 1.25); a.act = 0.1; a.actPose = "run"; a.phase += dt * 15;
+      a.x = a.tx = G.sx + (G.rx - G.sx) * Math.min(1, m.u); a.y = a.ty = G.sy + (G.ry - G.sy) * Math.min(1, m.u);
+      const go = H ? (m.att.take != null || m.u >= 1.08) : m.u >= 1;
+      if (!go) return;
+      // take-off or release
+      let q, foul = null;
+      if (H) {
+        const tk = m.att.take, timing = tk == null ? 0 : tk > 1.03 ? 0 : clamp(1 - Math.abs(1 - tk) / 0.12, 0, 1);
+        if (tk == null) foul = "Ran through without " + (m.mode === "throw" ? "letting go." : "taking off.");
+        else if (tk > 1.03) foul = "Over the line.";
+        q = clamp(0.18 + m.att.sp * 0.5 + timing * 0.35 - (tk != null && tk < 1 ? (1 - tk) * 1.5 : 0), 0, 1.05);
+      } else { q = clamp(a.skill * (0.55 + m.R() * 0.5), 0, 1.05); if (m.mode !== "bar" && !m.ski && m.R() < 0.12) foul = m.mode === "throw" ? "A foot over the line on the release." : "A toe over the board."; }
+      m.att.q = q; m.att.foul = foul; m.phase = "air"; m.pt = 0; m.x0 = a.x; m.y0 = a.y;
+      if (m.mode === "throw") return fldRelease(m, a, q, foul);
+      if (m.mode === "bar") { const hard = (m.barH - m.rng[0]) / (m.rng[1] - m.rng[0]); m.att.clear = H ? m.R() < clamp(0.15 + q * 0.95 - hard * 0.55, 0.03, 0.97) : m.R() < clamp(1.08 - hard * 0.85 - (1 - a.skill) * 1.1, 0.06, 0.95); }
+      else { const d = m.rng[0] + (m.rng[1] - m.rng[0]) * q; m.landX = G.rx - 2 - (d / (m.rng[1] * 1.08)) * (m.ski ? 46 : 30); m.landY = c + (m.R() - 0.5) * 2; }
+      return;
+    }
+    if (m.phase === "spin") {   // throws from a circle: hold A while the meter swings, let go in the green
+      a.act = 0.1; a.actPose = m.carry === "bounce" ? "swing" : "hold"; a.face = Math.sin(m.pt * 9) > 0 ? 1 : -1;
+      let done = false, q = 0, foul = null;
+      if (H) {
+        m.setPrompt(t, "Hold A · let go with the meter in the green");
+        if (C.held.a) { m.att.charging = true; m.att.hold += dt; m.att.pow = 0.5 - 0.5 * Math.cos(m.att.hold * 2.4); m.fv.meter = m.att.pow; }
+        else if (m.att.charging) { done = true; const p = m.att.pow; q = clamp(1 - Math.abs(p - 0.77) / 0.4, 0, 1.03); if (p > 0.97) foul = "Out of the circle after the throw."; }
+        if (m.pt > 9 && !done) { done = true; q = 0.3; }
+      } else if (m.pt > 1.3) { done = true; q = clamp(a.skill * (0.55 + m.R() * 0.5), 0, 1.05); if (m.R() < 0.12) foul = "Stepped out of the circle."; }
+      if (!done) return;
+      a.face = 1; m.fv.meter = null; return fldRelease(m, a, q, foul);
+    }
+    if (m.phase === "air") {
+      if (m.mode === "throw") return;   // the object is flying; its landing does the rest
+      const T = m.mode === "bar" ? 1.1 : m.ski ? 1.6 : 0.85, u = Math.min(1, m.pt / T);
+      if (m.mode === "bar") {
+        const top = m.barH * 5.2 + (m.att.clear ? 1.2 : -0.6);
+        a.x = 53 + (42 - 53) * u; a.y = m.y0 + (c - m.y0) * u; a.z = Math.max(0, top * Math.sin(Math.PI * Math.min(1, u * 1.05)) ); a.rot = (m.pole ? -2.6 : -1.9) * Math.sin(Math.PI * u) * (u < 0.5 ? 1 : 1);
+        a.act = 0.1; a.actPose = m.pole ? "reach" : "stand";
+        if (!m.att.clear && u > 0.5 && !m.fv.barDown) { m.fv.barDown = m.t; }
+        if (u >= 1) { a.z = 0; a.rot = 0; a.down = 0.8; m.phase = "wait";
+          if (m.att.clear) { a.cleared = true; a.tries = 0; a.best = m.barH; fldScore(m); m.flash = { team: t, t: m.t }; m.say("Clear at " + fldFmt(m, m.barH) + ".", "scoring"); }
+          else { a.tries++; a.fails = (a.fails || 0) + 1; if (a.tries >= 3) { a.out = true; a.tag = "OUT"; a.tagT = m.t + 3; } m.say("The bar comes off." + (a.tries >= 3 ? " Three failures: out." : ""), "target"); }
+          m.after(1.8, () => { m.fv.barDown = 0; fldNext(m); });
+        }
+        return;
+      }
+      // a jump
+      a.x = m.x0 + (m.landX - m.x0) * u; a.y = m.y0 + (m.landY - m.y0) * u; a.z = (m.ski ? 10 * (1 - u) + 7 * Math.sin(Math.PI * u) : 6 * 4 * u * (1 - u)); a.act = 0.1; a.actPose = m.ski ? "lunge" : "kick";
+      if (u >= 1) { a.z = 0; m.phase = "wait"; a.act = 0.6; a.actPose = "squat"; fldLand(m, a, m.att.q, m.att.foul); }
+    }
+  },
+  back(m, cx) {
+    const V = m.V, c = m.W / 2, ln = SURF[m.g("surface")].line, G = fldGeo(m);
+    if (m.mode === "jump") {
+      if (m.ski) { vPoly(cx, V, [[96, c - 3, 16], [96, c + 3, 16], [60, c + 3, 3], [60, c - 3, 3]], "#e6ecf2", "#2f6f9f", 1.5); vLine(cx, V, [60, c - 3, 3], [60, c + 3, 3], "#d2452e", 2); for (let x = 50; x > 8; x -= 10) vLine(cx, V, [x, c - 8, 0], [x, c + 8, 0], "rgba(47,111,159,.35)", 1); return; }
+      vPoly(cx, V, [[96, c - 2.2], [96, c + 2.2], [58, c + 2.2], [58, c - 2.2]], "rgba(190,70,50,.55)"); vLine(cx, V, [58, c - 2.2], [58, c + 2.2], "#fbf8ee", 3);
+      vPoly(cx, V, [[55, c - 5], [55, c + 5], [22, c + 5], [22, c - 5]], "#e7d09c", "#c9a86a", 1.5); return;
+    }
+    if (m.mode === "bar") {
+      vPoly(cx, V, [[46, c - 8], [46, c + 8], [34, c + 8], [34, c - 8]], "#2c4f8e", "#1c2a3a", 1.2); vPoly(cx, V, [[46, c - 8, 2], [46, c + 8, 2], [34, c + 8, 2], [34, c - 8, 2]], "#3767b2", "#1c2a3a", 1.2);
+      if (m.pole) vPoly(cx, V, [[51, c - 1], [51, c], [49.5, c], [49.5, c - 1]], "#1c2a3a");
+      const z = (m.fv.bar || 0) * 5.2;
+      [-7, 7].forEach(dy => vLine(cx, V, [47.5, c + dy, 0], [47.5, c + dy, z + 4], "#fbf8ee", 2));
+      const bar = (a, b) => { vLine(cx, V, a, b, "#fbf8ee", 3); for (let k = 0; k < 6; k += 2) vLine(cx, V, [a[0] + (b[0] - a[0]) * k / 6, a[1] + (b[1] - a[1]) * k / 6, a[2]], [a[0] + (b[0] - a[0]) * (k + 1) / 6, a[1] + (b[1] - a[1]) * (k + 1) / 6, a[2]], "#d2452e", 3); };
+      if (m.fv.barDown && m.t - m.fv.barDown > 0.15) bar([44, c - 7, 1.2], [42, c + 7, 1.2]); else bar([47.5, c - 7, z], [47.5, c + 7, z]);
+      return;
+    }
+    if (m.mode === "lift") { vPoly(cx, V, [[62, c - 9], [62, c + 9], [50, c + 9], [50, c - 9]], "#b98a55", "#6b4a2c", 2); return; }
+    // throw: a circle or a runway, and the sector the throw must land in
+    if (m.runUp) { vPoly(cx, V, [[96, c - 2], [96, c + 2], [70, c + 2], [70, c - 2]], "rgba(190,70,50,.5)"); vLine(cx, V, [70, c - 3], [70, c + 3], "#fbf8ee", 3); }
+    else { vCircle(cx, V, G.rx, c, 2.4, "rgba(140,140,140,.55)", "#fbf8ee", 2); if (m.carry === "bounce") { for (let i = -5; i <= 5; i++) { const ang = Math.PI * (0.25 + 0.75 * (i + 5) / 10); vLine(cx, V, [G.rx + Math.sin(ang) * 6, c + Math.cos(ang) * 6, 0], [G.rx + Math.sin(ang) * 6, c + Math.cos(ang) * 6, 9], "rgba(28,42,58,.35)", 1); } } }
+    vLine(cx, V, [G.rx - 2, c - 1], [6, c - 14], ln, 1.5); vLine(cx, V, [G.rx - 2, c + 1], [6, c + 14], ln, 1.5);
+    for (let k = 1; k <= 4; k++) { const x = G.rx - 2 - k * (G.rx - 10) / 4.5, w = 1 + (G.rx - 2 - x) * 13 / (G.rx - 8); vLine(cx, V, [x, c - w], [x, c + w], "rgba(255,255,255,.45)", 1); }
+  },
+};
+function fldRelease(m, a, q, foul) {
+  const G = fldGeo(m), c = m.W / 2, d = m.rng[0] + (m.rng[1] - m.rng[0]) * clamp(q, 0, 1.06);
+  m.landX = clamp(G.rx - 3 - (d / (m.rng[1] * 1.08)) * (G.rx - 10), 4, G.rx - 3); m.landY = c + (m.R() - 0.5) * 6;
+  a.act = 0.7; a.actPose = "reach"; m.phase = "air";
+  m.ball.z = m.figH * 0.9; m.fly({ x: m.landX, y: m.landY, z: 0 }, 1.25, 12 + q * 10, () => {
+    let f = foul;
+    if (!f && m.ball.type === "dart" && m.ground === "dead" && m.R() < 0.1) f = "Landed flat, not point first.";
+    if (!f && m.ground === "required" && m.R() < 0.12) f = "Landed outside the sector.";
+    m.phase = "wait"; fldLand(m, a, q, f);
+    m.after(1.6, () => { m.ball.vis = false; });
+  });
+}
 
 // =====================================================================================
 // JUDGED
