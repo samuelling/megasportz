@@ -5,7 +5,25 @@
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-const MAPCFG = { core: 1, kit: 1, lineage: 0.25, pull: 0.6, sharp: 1.6, k: 5 };
+const MAPCFG = { core: 1, kit: 1, lineage: 0.25, pull: 0.6, sharp: 1.6, k: 5, pool: 0.21 };
+
+// The pooling window, as one 0-to-1 setting shared by both maps.
+// 0.21 is the original behaviour; 1 is everything at once (the whole map, or the whole globe).
+const POOL0 = 0.21;
+const sstep01 = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+// Rules map: the softening radius of the distance kernel, in map widths. Infinite = flat = whole map.
+function poolS(u) { return u >= 0.999 ? Infinity : 0.004 * Math.pow(10, 3 * u); }
+// World map: radius of the circle of land averaged around the tap, in km. 0 = just that point.
+function poolKm(u) { return u >= 0.999 ? Infinity : u <= POOL0 ? 0 : 60 * Math.pow(10, 2.4 * (u - POOL0) / (1 - POOL0)); }
+// How many sports may contribute: the workshop's minimum, rising to all of them at the widest setting.
+function poolK(u, k) { return Math.round(k + (SPORTS.length - k) * sstep01((u - POOL0) / (0.999 - POOL0))); }
+function poolTrim(arr, K) {
+  arr.sort((a, b) => b.w - a.w); arr = arr.slice(0, K);
+  let sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
+  const thr = Math.min(0.04, 0.25 / K);
+  arr = arr.filter(t => t.w >= thr); sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
+  return arr;
+}
 
 function sportDist(a, b, cfg) {
   let num = 0, den = 0;
@@ -96,12 +114,9 @@ function alignTo(pos, ref) {
 }
 
 function blendAt(px, py, pos, cfg, popOf) {
-  let arr = [];
-  SPORTS.forEach(s => { const pp = popOf ? popOf(s.id) : s.pop; if (!(pp > 0)) return; const p = pos[s.id], d = Math.hypot(px - p[0], py - p[1]); arr.push({ id: s.id, w: Math.pow(pp, cfg.pull) / Math.pow(d * d + 0.0003, cfg.sharp) }); });
-  arr.sort((a, b) => b.w - a.w); arr = arr.slice(0, cfg.k);
-  let sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
-  arr = arr.filter(t => t.w >= 0.04); sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
-  return arr;
+  const u = cfg.pool == null ? POOL0 : cfg.pool, s = poolS(u), s2 = s * s, arr = [];
+  SPORTS.forEach(sp => { const pp = popOf ? popOf(sp.id) : sp.pop; if (!(pp > 0)) return; const p = pos[sp.id], d = Math.hypot(px - p[0], py - p[1]); arr.push({ id: sp.id, w: Math.pow(pp, cfg.pull) * (s === Infinity ? 1 : 1 / Math.pow(d * d + s2, cfg.sharp)) }); });
+  return poolTrim(arr, poolK(u, cfg.k));
 }
 function formVotes(recipe, GG) { const v = {}; recipe.forEach(t => { const f = (GG ? GG(t.id) : SPORT[t.id].g).form; v[f] = (v[f] || 0) + t.w; }); return v; }
 

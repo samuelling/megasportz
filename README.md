@@ -4,6 +4,8 @@ A map of how sports are built. Tap the gaps between real sports to generate one 
 
 Live at https://linglab.org/megasportz/
 
+- **Pooling window.** A second slider on Step 1 sets how far the blend reaches: from the single nearest sports, through a neighbourhood or a circle of land hundreds or thousands of km wide, out to the whole rules map or every bit of land on Earth.
+
 ## How it works
 
 - **62 real sports**, each scored on **27 traits**: 19 of play (kind of game, object, how it is moved, carrying, offside, what the ground does, contact, scoring target, rhythm, clock, officials and so on) and 8 of kit.

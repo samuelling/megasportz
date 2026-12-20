@@ -140,3 +140,9 @@ footer p { margin: 0; }
 .rb-when { font: 600 15px var(--disp); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); margin-top: 2px; }
 details.why p.hist { border-left-color: var(--red); }
 .card .then { margin: 6px 0 0; font-size: 14px; }
+.poolbar .yrl { font-size: 22px; }
+.poolbar #pool { accent-color: var(--ink); }
+.chip.more { border-style: dashed; color: var(--mute); }
+.poolbar #pool { width: 100%; margin: 8px 0 4px; height: 28px; }
+.poolbar .yrl { white-space: nowrap; }
+@media (max-width: 520px) { .poolbar .yrl { font-size: 18px; } }

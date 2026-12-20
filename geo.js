@@ -189,13 +189,41 @@ const GEO = (function () {
     return Math.max(0.3, SPORT[id].pop * r);
   }
   // The blend for a place: the strongest few sports there, sharpened and normalised.
-  function recipeAt(lat, lon, cfg, Y) {
-    const country = placeAt(lat, lon), all = strengths(lat, lon, !country, Y);
-    let arr = all.slice(0, cfg.k).map(t => ({ id: t.id, w: Math.pow(t.w, cfg.sharp) }));
-    let sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
-    arr = arr.filter(t => t.w >= 0.04); sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
-    return { recipe: arr, country, top: all.slice(0, 8) };
+  // Land sample points spread evenly over the globe, found once on first use.
+  let LAND = null;
+  function land() {
+    if (LAND) return LAND; LAND = [];
+    const n = 5000, ga = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) { const lat = Math.asin(1 - 2 * (i + 0.5) / n) / RAD, lon = ((i * ga / RAD) % 360 + 360) % 360 - 180; if (lat < -56 || lat > 75) continue; if (countryAt(lat, lon)) LAND.push([lat, lon]); }
+    return LAND;
   }
+  function dest(lat, lon, brg, km) { const d = km / 6371, p1 = lat * RAD, l1 = lon * RAD, b = brg * RAD, p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b)), l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2)); return [p2 / RAD, ((l2 / RAD + 540) % 360) - 180]; }
+  // What is played across a window: the average over land points within R km of the tap (all land if R is infinite).
+  // Land is weighted by area, not by population, so Canada and Russia count for a lot.
+  const POOLC = new Map();
+  function pooled(lat, lon, R, Y) {
+    const key = [lat, lon, Math.round(R), Y].join("|"); let r = POOLC.get(key); if (r) return r; if (POOLC.size > 200) POOLC.clear();
+    let pts = R === Infinity ? land() : land().filter(p => km(lat, lon, p[0], p[1]) <= R);
+    if (R !== Infinity && pts.length < 24) {
+      pts = pts.slice(); if (countryAt(lat, lon)) pts.push([lat, lon]);
+      for (const f of [0.33, 0.66, 1]) for (let b = 0; b < 360; b += 30) { const q = dest(lat, lon, b + f * 40, R * f); if (countryAt(q[0], q[1])) pts.push(q); }
+    }
+    const sea = !pts.length; if (sea) pts = [[lat, lon]];
+    const acc = {};
+    pts.forEach(p => strengths(p[0], p[1], sea, Y).forEach(t => acc[t.id] = (acc[t.id] || 0) + t.w));
+    r = { list: Object.keys(acc).map(id => ({ id, w: acc[id] / pts.length })).sort((a, b) => b.w - a.w), n: sea ? 0 : pts.length };
+    POOLC.set(key, r); return r;
+  }
+  function recipeAt(lat, lon, cfg, Y) {
+    const u = cfg.pool == null ? POOL0 : cfg.pool, R = poolKm(u), country = placeAt(lat, lon);
+    let all, samples = 1;
+    if (R > 0) { const P = pooled(lat, lon, R, Y); all = P.list; samples = P.n; }
+    else all = strengths(lat, lon, !country, Y);
+    const arr = poolTrim(all.map(t => ({ id: t.id, w: Math.pow(t.w, cfg.sharp) })), poolK(u, cfg.k));
+    return { recipe: arr, country, top: all.slice(0, 8), R, samples };
+  }
+  // Points on the circle R km around a place, for drawing the window.
+  function circle(lat, lon, R) { const out = []; for (let b = 0; b <= 360; b += 4) out.push(dest(lat, lon, b, R)); return out; }
   // A small image of which sport is biggest where, coloured by family. Laid out in projected space.
   // A small image of which sport is biggest where, coloured by family. Uses a flat-earth distance
   // (close enough at this resolution) and skips hotspots too far away to matter.
@@ -228,7 +256,7 @@ const GEO = (function () {
   const pos = {}; Object.keys(ORIGIN).forEach(id => pos[id] = proj(ORIGIN[id][0], ORIGIN[id][1]));
   const NICE = { "United States of America": "the United States", "United Kingdom": "the United Kingdom", "Netherlands": "the Netherlands", "Philippines": "the Philippines", "Dominican Rep.": "the Dominican Republic", "Dem. Rep. Congo": "the DR Congo", "Central African Rep.": "the Central African Republic", "United Arab Emirates": "the UAE", "Bosnia and Herz.": "Bosnia and Herzegovina", "S. Sudan": "South Sudan", "Eq. Guinea": "Equatorial Guinea", "W. Sahara": "Western Sahara", "Solomon Is.": "the Solomon Islands", "Falkland Is.": "the Falkland Islands", "N. Cyprus": "Northern Cyprus", "Bahamas": "the Bahamas", "Gambia": "the Gambia", "Macedonia": "North Macedonia", "Fr. S. Antarctic Lands": "the French Southern Lands" };
   const nice = n => NICE[n] || n;
-  return { ASPECT, proj, unproj, km, countryAt, landPath, strengths, recipeAt, tint, pos, nice, presence, popAt };
+  return { ASPECT, proj, unproj, km, countryAt, landPath, strengths, recipeAt, tint, pos, nice, presence, popAt, circle };
 })();
 
 if (typeof SPORTS !== "undefined") SPORTS.forEach(s => { if (!ORIGIN[s.id]) console.warn("no origin", s.id); if (!POP[s.id]) console.warn("no popularity", s.id); });
