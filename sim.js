@@ -28,6 +28,51 @@ Sim.prototype.newMatch = function () {
   this.fence = ["oval", "ring", "diamond", "course"].includes(this.shape) && ["inv", "net"].includes(this.g("form")) && !this.tableH;
   if (this.V) this.layout(this.V.cw, this.maxH);
 };
+// ---------- play: a person (or a remote person) can take one side ----------
+// ctl[team] = { on, pad: {x, y} (screen directions, -1..1), held: {a, b}, edge: {a, b}, aT, bT, cur (the controlled agent), idle }
+Sim.prototype.setPrompt = function (t, v) { if (!this.prompts) this.prompts = ["", ""]; if (t < 0) this.prompts = [v, v]; else this.prompts[t] = v; };
+Object.defineProperty(Sim.prototype, "prompt", { get() { return this.prompts ? this.prompts[0] || this.prompts[1] : ""; }, configurable: true });
+Sim.prototype.control = function (team, on) { this.ctl = this.ctl || [null, null]; this.ctl[team] = on ? { on: true, pad: { x: 0, y: 0 }, held: { a: false, b: false }, edge: { a: 0, b: 0 }, aT: -9, bT: -9, cur: null, idle: 9, taps: [] } : null; };
+Sim.prototype.isHum = function (a) { const c = this.ctl && a && this.ctl[a.team]; return !!(c && c.on && (c.cur === a || a.humAll)); };
+Sim.prototype.humTeam = function (t) { return !!(this.ctl && this.ctl[t] && this.ctl[t].on); };
+Sim.prototype.press = function (t, k) { const c = this.ctl && this.ctl[t]; if (!c || !c.on || !c.edge[k]) return false; c.edge[k] = 0; return true; };
+Sim.prototype.input = function (t, inp) {   // from keys, touch, a gamepad or the network
+  const c = this.ctl && this.ctl[t]; if (!c) return;
+  if (inp.pad) { c.pad.x = inp.pad.x; c.pad.y = inp.pad.y; }
+  ["a", "b"].forEach(k => { if (inp[k] === undefined) return; if (inp[k] && !c.held[k]) { c.edge[k] = 1; c[k + "T"] = this.t; if (k === "a" || k === "b") c.taps.push(this.t); } c.held[k] = !!inp[k]; });
+};
+// The controlled player moves where the stick points; left alone for a moment, the computer steers it.
+Sim.prototype.humanMove = function (dt) {
+  if (!this.ctl || !this.def.free) return;
+  for (let t = 0; t < 2; t++) {
+    const c = this.ctl[t]; if (!c || !c.on) continue; const a = c.cur; if (!a || a.down > 0 || a.bench > 0 || a.noMove) continue;
+    const p = c.pad, m = Math.hypot(p.x, p.y);
+    if (m > 0.2) { const k = Math.min(1, m); a.tx = a.x + p.y / m * 8 * k; a.ty = a.y + p.x / m * 8 * k; c.idle = 0; a.spMul = Math.max(a.spMul || 1, 1.05); }
+    else { c.idle += dt; if (c.idle < 0.7 && this.def.hold) { a.tx = a.x; a.ty = a.y; } }
+  }
+};
+Sim.prototype.mark = function (x, y, dur, col) { this.marks = (this.marks || []).filter(k => k.until > this.t); this.marks.push({ x, y, until: this.t + dur, col: col || "#ffcf4a" }); };
+// What the guest needs to draw the host's match
+const SNAP_A = ["x", "y", "z", "pose", "face", "phase", "act", "actPose", "down", "rot", "tag", "tagT", "tool", "toolAng", "bench", "out", "dry", "idle", "team", "role", "noTool", "num", "skin", "cols", "plain", "cards", "cardT", "i"];
+const SNAP_M = ["score", "clockTxt", "lying", "pins", "gateAt", "pinsDown", "flash", "over", "marks", "aim", "prompts", "W", "poss", "tot", "heat", "pts", "tableH", "phase", "t", "turn"];
+Sim.prototype.snap = function () {
+  const o = {}; SNAP_M.forEach(k => { if (this[k] !== undefined) o[k] = this[k]; });
+  o.cardsJ = this.def === FORMS.jdg ? this.cards : undefined;
+  o.A = this.agents.map(a => { const q = {}; SNAP_A.forEach(k => { if (a[k] !== undefined && a[k] !== null) q[k] = typeof a[k] === "number" ? Math.round(a[k] * 100) / 100 : a[k]; }); if (a.kit === this.offKit) q.off = 1; if (this.ctl) { const c = this.ctl.findIndex(c => c && c.cur === a); if (c >= 0) q.hum = c; } return q; });
+  const b = this.ball; o.B = { x: b.x, y: b.y, z: b.z, vis: b.vis, type: b.type, spin: b.spin, own: b.owner ? this.agents.indexOf(b.owner) : -1 };
+  return o;
+};
+Sim.prototype.applySnap = function (o) {
+  SNAP_M.forEach(k => { if (o[k] !== undefined) this[k] = o[k]; });
+  if (this.def === FORMS.jdg) this.cards = o.cardsJ || null;
+  const A = o.A || [];
+  while (this.agents.length > A.length) this.agents.pop();
+  A.forEach((q, i) => { let a = this.agents[i]; if (!a) { a = { x: q.x, y: q.y }; this.agents.push(a); } const px = a.x, py = a.y; Object.assign(a, q); a.kit = q.off ? this.offKit : undefined; a.hum = q.hum; a.sx = px; a.sy = py; a.gx = q.x; a.gy = q.y; a.x = px === undefined ? q.x : px; a.y = py === undefined ? q.y : py; });
+  const b = this.ball; Object.assign(b, { x: o.B.x, y: o.B.y, z: o.B.z, vis: o.B.vis, type: o.B.type, spin: o.B.spin }); b.owner = o.B.own >= 0 ? this.agents[o.B.own] : null; b.fly = null;
+  this.snapT = performance.now();
+};
+// between snapshots the guest slides everyone toward where the host last saw them
+Sim.prototype.ease = function (dt) { const k = Math.min(1, dt * 14); this.agents.forEach(a => { if (a.gx === undefined) return; a.x += (a.gx - a.x) * k; a.y += (a.gy - a.y) * k; }); if (this.ball.owner) { const o = this.ball.owner; this.ball.x = o.x; this.ball.y = o.y + o.face * 1.6; } };
 Sim.prototype.layout = function (cw, maxH) { this.maxH = maxH; this.V = makeView(cw, maxH, this.W, this.figH, this.extraTop || 0, this.tableH ? this.tableH + 6 : 0); this.V.tableH = this.tableH || 0; return this.V; };
 Sim.prototype.say = function (text, k) { this.cap = { text, k, t: this.t }; if (this.onSay) this.onSay(text, k); };
 Sim.prototype.after = function (d, fn) { this.q.push({ t: this.t + d, fn }); };
@@ -51,6 +96,7 @@ Sim.prototype.step = function (dt) {
   if (this.over) { if (this.t > this.over.until) this.newMatch(); }
   else if (this.pause > 0) this.pause -= dt;
   else this.def.step(this, dt);
+  this.humanMove(dt);
   // move people
   for (const a of this.agents) {
     if (a.bench > 0 && a.bench < 900) a.bench -= dt;
@@ -87,6 +133,9 @@ Sim.prototype.draw = function (c) {
   if (TH) this.agents.filter(a => a.x < 50).forEach(person);
   drawArena(c, V, this.g("surface"), this.shape);
   if (this.def.back) this.def.back(this, c);
+  (this.marks || []).forEach(k => { if (k.until < this.t) return; const p = V.P(k.x, k.y, 0); c.strokeStyle = k.col; c.lineWidth = 2.5; c.setLineDash([4, 3]); c.beginPath(); c.ellipse(p[0], p[1], 3.2 * s, 3.2 * s * V.k, 0, 0, 7); c.stroke(); c.setLineDash([]); });
+  for (const a of this.agents) { const h = a.hum !== undefined ? a.hum : (this.ctl ? this.ctl.findIndex(q => q && q.on && q.cur === a) : -1); if (h === undefined || h < 0) continue; const p = V.P(a.x, a.y, -TH); c.strokeStyle = h === 0 ? "#ffcf4a" : "#7fe0ff"; c.lineWidth = 3; c.beginPath(); c.ellipse(p[0], p[1], this.figH * s * 0.42, this.figH * s * 0.42 * V.k, 0, 0, 7); c.stroke(); c.fillStyle = c.strokeStyle; c.font = "800 " + Math.max(11, s * 3) + "px 'Avenir Next Condensed','Arial Narrow',sans-serif"; c.textAlign = "center"; c.fillText(h === 0 ? "P1" : "P2", p[0], p[1] + this.figH * s * 0.42 * V.k + 12); }
+  if (this.aim && this.aim.show) { const A = this.aim, a = V.P(A.fx, A.fy, 0), b = V.P(A.lx, A.ly, 0); c.strokeStyle = "#ffcf4a"; c.lineWidth = 2.5; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); c.beginPath(); c.ellipse(b[0], b[1], 2.4 * s, 2.4 * s * V.k, 0, 0, 7); c.stroke(); }
   const ents = [];
   for (const a of this.agents) if (!(TH && a.x < 50)) ents.push({ x: a.x, a });
   for (const e of this.extras) ents.push(e);
@@ -234,6 +283,7 @@ function invThink(m, c, dt) {
   const opp = m.agents.filter(a => a.team !== c.team && a.bench <= 0 && a.down <= 0);
   let press = 99, near = null; for (const o of opp) if (o.role !== "keeper") { const d = dist(o, c); if (d < press) { press = d; near = o; } }
   const dG = Math.hypot(goalX - c.x, cy - c.y), aC = invA(c, c.x), canRun = ["free", "bounce", "ground"].includes(m.carry) && !c.mustPass;
+  if (m.isHum(c)) return invHuman(m, c, dt, opp, dG, aC, canRun);
   if (m.zoneT && aC > 100 - m.zd && (m.tgt !== "spot" || Math.abs(c.y - cy) < 6) && (canRun || c.caught)) {
     const conv = m.tiered && m.R() < 0.55;
     return invScore(m, c.team, m.tiered ? (conv ? 7 : 5) : 1, (m.tgt === "spot" ? "Grounded on the mark" : canRun ? "Carried over the line" : "Caught in the end zone") + (m.tiered ? (conv ? ": five, and the free shot adds two." : ": five. The free shot misses.") : "."));
@@ -250,6 +300,37 @@ function invThink(m, c, dt) {
     c.tx = clamp(tx, 2, 98); c.ty = clamp(ty, 3, W - 3); c.spMul = { free: 0.95, bounce: 0.86, ground: 0.9 }[m.carry];
   } else { c.tx = c.x; c.ty = c.y; }
 }
+// A person has the ball: they run, shoot (A) and pass (B). The rules still bite: a one-touch or no-travel sport
+// makes them let go in time, and a must-pass restart cannot be shot.
+function invHuman(m, c, dt, opp, dG, aC, canRun) {
+  const t = c.team, cy = m.W / 2;
+  if (m.zoneT && aC > 100 - m.zd && (m.tgt !== "spot" || Math.abs(c.y - cy) < 6) && (canRun || c.caught)) {
+    const conv = m.tiered && m.R() < 0.55;
+    return invScore(m, t, m.tiered ? (conv ? 7 : 5) : 1, (m.tgt === "spot" ? "Grounded on the mark" : canRun ? "Carried over the line" : "Caught in the end zone") + (m.tiered ? (conv ? ": five, and the free shot adds two." : ": five. The free shot misses.") : "."));
+  }
+  c.caught = false; c.noMove = !canRun;
+  const holdMax = m.carry === "onetouch" ? 0.45 : m.carry === "notravel" ? 1.6 : 99;
+  m.setPrompt(t, (m.range && !c.mustPass ? "A shoot · " : "") + "B pass" + (holdMax < 99 ? " · let go fast: " + (m.carry === "onetouch" ? "one touch only" : "no running with it") : c.mustPass ? " · this restart must be passed" : ""));
+  if (m.press(t, "a")) { if (m.range && !c.mustPass) return invShoot(m, c, dG); if (!invPass(m, c, opp) && canRun) c.holdT = 0; return; }
+  if (m.press(t, "b")) { if (!invPass(m, c, opp)) m.say("Nobody to pass to.", "team"); return; }
+  if (c.holdT > holdMax) { m.say(m.carry === "onetouch" ? "Held it too long: one touch is the rule, so it goes to the other side." : "Held it too long: no running with it, and only a moment to let go.", "carry"); c.holdT = 0; return invTurnover(m, 1 - t); }
+  if (!canRun) { c.tx = c.x; c.ty = c.y; } else c.spMul = { free: 0.95, bounce: 0.86, ground: 0.9 }[m.carry];
+}
+// Who the person controls: the ball carrier when their side has it, otherwise the nearest player to the ball (B switches).
+function invPick(m) {
+  if (!m.ctl) return;
+  const b = m.ball, own = b.owner;
+  for (let t = 0; t < 2; t++) {
+    const c = m.ctl[t]; if (!c || !c.on) continue;
+    const pool = m.agents.filter(a => a.team === t && a.role !== "keeper" && a.bench <= 0);
+    if (own && own.team === t) { c.cur = own; continue; }
+    const near = pool.slice().sort((p, q) => dist(p, b) - dist(q, b));
+    if (!c.cur || c.cur.bench > 0 || c.cur.team !== t || (b.loose && c.idle > 0.4) || c.wasOwn) c.cur = near[0];
+    c.wasOwn = false;
+    if (m.press(t, "b") && near.length > 1) { c.cur = near[0] === c.cur ? near[1] : near[0]; c.idle = 0; }
+    m.setPrompt(t, own ? "A tackle when close · B switch player" : "Get to the " + m.on + " · B switch player");
+  }
+}
 function drawGoal(m, c, end) {
   const V = m.V, gx = end ? 100 : 0, din = end ? -1 : 1, cy = m.W / 2, t = m.tgt, ink = "#1c2a3a", wh = "#fbf8ee";
   if (t === "frame") { const w = 7, h = 5; vPoly(c, V, [[gx - din * 3, cy - w, 0], [gx - din * 3, cy + w, 0], [gx, cy + w, h], [gx, cy - w, h]], "rgba(255,255,255,.35)", "rgba(255,255,255,.7)", 1); vLine(c, V, [gx, cy - w, 0], [gx, cy - w, h], wh, 3); vLine(c, V, [gx, cy + w, 0], [gx, cy + w, h], wh, 3); vLine(c, V, [gx, cy - w, h], [gx, cy + w, h], wh, 3); }
@@ -262,6 +343,7 @@ function drawGoal(m, c, end) {
   else { vPoly(c, V, [[gx, 0], [gx, m.W], [gx + din * m.zd, m.W], [gx + din * m.zd, 0]], "rgba(210,69,46,.28)"); vLine(c, V, [gx + din * m.zd, 0], [gx + din * m.zd, m.W], wh, 2); }
 }
 FORMS.inv = {
+  free: true, hold: true,
   init(m) {
     const g = m.g, W = m.W; m.nShow = Math.min(g("team"), 8); m.figH = FIGH(m.nShow); m.extraTop = g("target") === "hoop" || g("target") === "posts" ? 9 : 0;
     m.tgt = g("target"); m.zoneT = ["zone", "spot", "line", "floor"].includes(m.tgt); m.zd = m.tgt === "spot" ? 10 : 11;
@@ -282,6 +364,7 @@ FORMS.inv = {
   step(m, dt) {
     const b = m.ball, own = b.owner;
     if (m.tick(dt)) return;
+    invPick(m);
     if (m.tempo === "poss" && own) { m.pclock -= dt; if (m.pclock <= 0) { m.say("Time up. Each attack gets twenty seconds; now the other side has its turn.", "tempo"); return invTurnover(m, 1 - own.team, true); } }
     for (const a of m.agents) {
       a.spMul = 1;
@@ -295,7 +378,8 @@ FORMS.inv = {
       if (b.owner !== own) return;
       const ch = m.agents.filter(a => a.team !== own.team && a.role !== "keeper" && a.bench <= 0 && a.down <= 0 && a.busy <= m.t && !(m.zones && Math.abs(a.row - (2 - own.row)) > 1)).sort((p, q) => dist(p, own) - dist(q, own)).slice(0, 2);
       for (const d of ch) { d.tx = own.x; d.ty = own.y; }
-      if (m.t > m.tackleCool) for (const d of ch) if (dist(d, own) < 2.5) { m.tackleCool = m.t + 0.75; invChallenge(m, d, own); break; }
+      if (m.ctl && m.humTeam(1 - own.team)) { const hc = m.ctl[1 - own.team].cur; if (m.press(1 - own.team, "a") && hc && dist(hc, own) < 4.2 && m.t > m.tackleCool) { m.tackleCool = m.t + 0.75; invChallenge(m, hc, own); return; } }
+      if (m.t > m.tackleCool) for (const d of ch) if (dist(d, own) < 2.5 && !m.isHum(d)) { m.tackleCool = m.t + 0.75; invChallenge(m, d, own); break; }
     } else if (b.loose) {
       const bd = [1e9, 1e9], best = [null, null];
       for (const a of m.agents) if (a.bench <= 0 && a.down <= 0 && a.role !== "keeper") { const d = dist(a, b); if (d < bd[a.team]) { bd[a.team] = d; best[a.team] = a; } }
@@ -314,6 +398,7 @@ function netServe(m) {
   m.rally = 0; m.touch = 0; m.lastHit = t;
   s.x = m.wall ? 78 : (t === 0 ? (m.table ? 106 : 96) : (m.table ? -6 : 4)); s.y = W / 2 + (m.R() - 0.5) * W * 0.4; s.tx = s.x; s.ty = s.y; s.busy = m.t + 1;  s.bx = s.x; s.by = s.y;
   b.x = m.table ? (t === 0 ? 101 : -1) : s.x; b.y = s.y + (m.table ? 0 : s.face * 1.4); b.z = m.hitZ; b.fly = null; b.vis = true;
+  if (m.humTeam(t)) { m.ctl[t].cur = s; s.busy = m.t + 99; m.waitServe = { s, until: m.t + 5 }; m.setPrompt(t, "A to serve · aim with the stick"); m.ctl[t].edge.a = 0; return; }
   m.pause = 0.7; m.after(0.7, () => netHit(m, s, true));
 }
 function netPoint(m, winner, why, k) {
@@ -331,7 +416,10 @@ function netPoint(m, winner, why, k) {
 // One side sends the object over (or, in wall games, off the front wall).
 function netHit(m, h, serve, attack) {
   const W = m.W, b = m.ball, from = h.team, to = m.wall ? 1 - from : 1 - from;
-  h.act = 0.28; h.actPose = m.strikePose(); m.lastHit = from; m.touch = 0; if (!serve) m.rally++;
+  // a person's shot: timed (A pressed as it arrived) or snatched; aimed with the stick
+  let hum = null;
+  if (m.humTeam(from)) { const c = m.ctl[from], good = serve || (c.aT >= (m.inbound || 0) - 0.05 && m.t - c.aT < 0.75); hum = { good, ax: c.pad.x, ay: c.pad.y }; if (!good && !serve) m.say("Snatched at it: no time to set up the shot.", "form"); m.setPrompt(from, ""); }
+  h.act = 0.28; h.actPose = m.strikePose(); m.lastHit = from; m.touch = 0; if (!serve) m.rally++; m.inbound = m.t;
   // where it should land
   const far = to === 1;                       // target court: team 1 plays the far half (x < 50) in net games
   let lx, ly;
@@ -343,7 +431,10 @@ function netHit(m, h, serve, attack) {
     if (m.bonus && m.R() < 0.3) { lx = far ? 8 : 92; ly = W / 2 + (m.R() - 0.5) * 6; }
     if (m.fence) { const q = clampArena({ x: lx, y: ly }, m.shape, W, 3); lx = q.x; ly = q.y; }
   }
-  const pf = serve ? 0.05 : Math.min(0.45, 0.12 + m.rally * 0.04);
+  if (hum && !m.wall) { const depth = clamp(0.5 - hum.ay * 0.5, 0, 1), side = clamp(0.5 + hum.ax * 0.5, 0, 1); lx = far ? 42 - depth * 36 : 58 + depth * 36; ly = 4 + side * (W - 8); if (m.table) lx = far ? 27 - depth * 22 : 73 + depth * 22; }
+  if (hum && m.wall) { lx = 38 + clamp(0.5 - hum.ay * 0.5, 0, 1) * 50; ly = 5 + clamp(0.5 + hum.ax * 0.5, 0, 1) * (W - 10); }
+  let pf = serve ? 0.05 : Math.min(0.45, 0.12 + m.rally * 0.04);
+  if (hum) pf = hum.good ? 0.05 + (Math.abs(hum.ax) > 0.85 || Math.abs(hum.ay) > 0.85 ? 0.12 : 0) : 0.5;
   const fault = m.R() < pf ? (m.R() < 0.5 ? "net" : "out") : null;
   const d = Math.hypot(lx - b.x, ly - b.y), slow = b.type === "shut" ? 1.25 : 1;
   const finishFlight = () => {   // the object has reached the floor (or its first bounce)
@@ -363,16 +454,18 @@ function netHit(m, h, serve, attack) {
   if (rx) {
     const need = (m.table ? Math.abs(rx.y - ly) : Math.hypot(rx.x - lx, rx.y - ly)) / (rx.sp * 0.92), avail = dur + extra;
     reach = need <= avail && !(attack && m.R() < 0.38);
+    if (m.humTeam(to)) { m.ctl[to].cur = rx; m.mark(meet ? meet.x : lx, ly, avail + 0.3); reach = "person"; }
     const dx = m.wall ? 1 : (far ? -1 : 1), bounceX = clamp(lx + dx * 5, m.table ? -8 : 1, m.table ? 108 : 99);
     meet = { x: gr === "dead" ? lx : bounceX, y: ly, bounce: gr !== "dead" };
     if (m.table) meet = { x: far ? -2 : 102, y: ly, bounce: true };
-    rx.busy = m.t + avail + 0.2; rx.bx = clamp(meet.x + (m.wall ? 2 : (far ? -1.5 : 1.5)), m.table ? -12 : 2, m.table ? 112 : 98); rx.by = clamp(meet.y - rx.face * 1.2, 1, W - 1);
+    if (!m.humTeam(to)) rx.busy = m.t + avail + 0.2; else rx.busy = m.ctl[to].idle > 0.5 ? m.t + avail * 0.8 : 0; rx.bx = clamp(meet.x + (m.wall ? 2 : (far ? -1.5 : 1.5)), m.table ? -12 : 2, m.table ? 112 : 98); rx.by = clamp(meet.y - rx.face * 1.2, 1, W - 1);
     if (m.table) { rx.bx = far ? -6 : 106; rx.by = clamp(ly, 2, W - 2); }
   }
   const apex = Math.max(m.netZ * (m.wall ? 0.5 : 1.25), d * (m.table ? 0.1 : 0.2));
   const land = () => {
     if (fault) return netPoint(m, 1 - from, m.wall ? "Out of court." : "Long: out of court.", "form");
     if (!m.wall) { m.deep = far ? lx < 18 : lx > 82; if (m.bonus && Math.hypot(lx - (far ? 8 : 92), ly - W / 2) < 7) m.bonusHit = true; }
+    if (reach === "person") { const d = Math.hypot(rx.x - meet.x, rx.y - meet.y); reach = d < (m.table ? 9 : 4.5 + (meet.bounce ? 2.5 : 0)) && !(attack && m.R() < 0.2); if (!reach) m.say("Not there in time: get under the marker.", "form"); }
     if (!reach) { b.z = 0; return netPoint(m, from, attack ? "Hit too hard to dig out." : gr === "dead" ? "It touched the floor before anyone could reach it." : "Nobody could get there in time.", attack ? "form" : "ground"); }
     if (!meet.bounce) return netReturn(m, rx);
     // bounce up to the receiver
@@ -387,7 +480,10 @@ function netHit(m, h, serve, attack) {
 // The receiving side has the object: one touch, three touches, or a catch and throw.
 function netReturn(m, rx) {
   const b = m.ball, t = rx.team, W = m.W, mates = m.side[t];
-  rx.x = rx.bx; rx.y = rx.by; if (m.table) b.z = m.hitZ;
+  if (!m.humTeam(t)) { rx.x = rx.bx; rx.y = rx.by; } if (m.table) b.z = m.hitZ;
+  // a person gets a moment to press A if they have not already
+  if (m.humTeam(t) && !rx.waited && !(m.ctl[t].aT >= (m.inbound || 0) - 0.05)) { rx.waited = true; m.setPrompt(t, "A to hit!"); return m.after(0.22, () => netReturn(m, rx)); }
+  rx.waited = false;
   if (m.catchOK) {
     rx.act = 0.5; rx.actPose = "hold"; b.z = m.hitZ;
     if (m.rally === 1 || m.R() < 0.3) m.say("Caught, which is legal here, and thrown back within three seconds.", "carry");
@@ -437,6 +533,8 @@ function netInit(m, wall) {
 }
 function netStep(m, dt) {
   if (m.g("clock") === "timed" && m.tick(dt)) return;
+  if (m.waitServe) { const w = m.waitServe; if (m.press(w.s.team, "a") || m.t > w.until) { m.waitServe = null; w.s.busy = m.t + 0.4; netHit(m, w.s, true); } }
+  if (m.ctl) for (let t = 0; t < 2; t++) if (m.humTeam(t) && !m.ctl[t].cur) m.ctl[t].cur = m.side[t][0];
   for (const a of m.agents) { if (a.busy > m.t) { a.tx = a.bx; a.ty = a.by; } else { a.tx = a.hx; a.ty = a.hy + Math.sin(m.t * 1.3 + a.i) * 1.2; } a.spMul = 1.1; }
 }
 function netBack(m, c) {
@@ -446,8 +544,8 @@ function netBack(m, c) {
   const k = m.g("offside") === "zones" ? 12 : 22; [50 - k, 50 + k].forEach(x => vLine(c, V, [x, 0], [x, W], ln, 1.5));
   if (m.g("offside") === "zones") vPoly(c, V, [[50 - k, 0], [50 - k, W], [50 + k, W], [50 + k, 0]], "rgba(210,69,46,.16)");
 }
-FORMS.net = { init: m => netInit(m, false), step: netStep, back: netBack };
-FORMS.wall = { init: m => netInit(m, true), step: netStep, back: netBack };
+FORMS.net = { free: true, init: m => netInit(m, false), step: netStep, back: netBack };
+FORMS.wall = { free: true, init: m => netInit(m, true), step: netStep, back: netBack };
 
 // =====================================================================================
 // STRIKING AND FIELDING
@@ -483,7 +581,15 @@ function strSwap(m) {
 }
 function strRun(m, runs, text, k) { if (runs > 0) { m.addScore(m.batting, runs, text, k); if (m.g("clock") === "toN" && m.score[m.batting] >= 10) { m.finish(); return true; } } return false; }
 function strResolve(m) {
-  const g = m.g, W = m.W, c = W / 2, b = m.ball, bt = m.batter, r = m.R(), tgt = m.tgt;
+  const g = m.g, W = m.W, c = W / 2, b = m.ball, bt = m.batter, tgt = m.tgt; let r = m.R();
+  // a person batting: the swing is theirs, and its timing decides everything
+  let H = null;
+  if (m.humTeam(m.batting)) {
+    const C = m.ctl[m.batting], sw = C.aT >= m.pitchT0 ? C.aT - m.pitchArr : null; m.setPrompt(-1, "");
+    if (sw === null) { r = 0.2; m.say("Left it alone.", "target"); }
+    else { const q = 1 - Math.abs(sw) / 0.26; if (q <= 0) { r = 0.2; m.say(sw < 0 ? "Swung too early." : "Swung too late.", "target"); } else { r = 0.5; H = { q, ang: clamp(C.pad.x * 0.85 - sw * 3, -0.95, 0.95), grounder: C.pad.y > 0.35, lofted: C.pad.y < -0.35 }; } }
+  }
+  if (m.humTeam(1 - m.batting) && m.pitchSpeed) r = r * (m.pitchSpeed > 0 ? 0.8 : 1.2);
   const bowlable = ["pins", "frame", "hoop", "hole"].includes(tgt);
   bt.act = 0.35; bt.actPose = m.strikePose(); bt.toolAng = 1.3;
   if (bowlable && r < 0.1) { if (tgt === "pins") m.pinsDown = m.t + 1.5; b.z = 0; const end = strOut(m, bt, { pins: "Bowled: the delivery knocked over the pins.", frame: "The delivery went into the goal behind the striker.", hoop: "The delivery went through the hoop.", hole: "The delivery dropped into the hole." }[tgt], "target"); if (!end) m.after(1.1, () => strNewBatter(m)); m.phase = "dead"; return; }
@@ -495,7 +601,8 @@ function strResolve(m) {
     m.phase = "wait"; m.wait = 1.3; return;
   }
   // a hit
-  const ang = (m.R() - 0.5) * 1.9, grounder = m.R() < 0.4, d = 20 + m.R() * m.R() * 95 + (grounder ? 0 : 10);
+  let ang = (m.R() - 0.5) * 1.9, grounder = m.R() < 0.4, d = 20 + m.R() * m.R() * 95 + (grounder ? 0 : 10);
+  if (H) { ang = H.ang; grounder = H.grounder; d = 16 + H.q * H.q * 100 + (H.lofted ? 12 : 0) + (grounder ? -6 : 4); }
   let lx = m.home.x - Math.cos(ang) * d, ly = m.home.y + Math.sin(ang) * d;
   const inside = clampArena({ x: lx, y: ly }, m.shape, W, 0), over = Math.hypot(inside.x - lx, inside.y - ly) > 4 || lx < -2;
   const dur = grounder ? d / 45 : 0.9 + d / 60;
@@ -577,10 +684,15 @@ FORMS.str = {
     for (const a of m.agents) if (a.path && a.path.length) { const p = a.path[0]; a.tx = p.x; a.ty = p.y; if (Math.hypot(a.x - p.x, a.y - p.y) < 0.8) a.path.shift(); }
     if (m.phase === "wait") {
       m.wait -= dt; const p = m.fielders[0]; if (!b.fly) { b.x = p.x; b.y = p.y + 1.3; b.z = m.figH * 0.5; }
+      const hp = m.humTeam(1 - m.batting); if (hp) { m.ctl[1 - m.batting].cur = p; m.setPrompt(1 - m.batting, "A to pitch · stick up for fast, down for slow"); }
+      if (m.humTeam(m.batting)) { m.ctl[m.batting].cur = m.batter; m.setPrompt(m.batting, "A to swing as it arrives · stick aims · down for a grounder"); }
+      if (hp && m.wait <= 0 && !m.press(1 - m.batting, "a") && m.wait > -4) return;
       if (m.wait <= 0) {
+        if (hp) { const y = m.ctl[1 - m.batting].pad.y; m.pitchSpeed = y < -0.35 ? 1 : y > 0.35 ? -1 : 0; }
+        m.pitchT0 = m.t; m.pitchArr = m.t + 0.6;
         m.phase = "pitch"; p.act = 0.35; p.actPose = "reach"; const low = m.ground === "once" || m.ground === "required" || m.g("tool") === "foot";
         m.batter.toolAng = -0.5;
-        m.fly({ x: m.home.x - 1, y: m.home.y, z: low ? 0.8 : m.figH * 0.45 }, 0.6, low ? 0 : 1.5, () => strResolve(m));
+        m.fly({ x: m.home.x - 1, y: m.home.y, z: low ? 0.8 : m.figH * 0.45 }, 0.6, low ? 0 : 1.5, () => m.humTeam(m.batting) ? m.after(0.2, () => strResolve(m)) : strResolve(m));
       }
     }
   },
@@ -606,22 +718,37 @@ function tgtNext(m) {
   if (t === "hole" && m.lie[side]) from = { x: m.lie[side].x + 2, y: m.lie[side].y + (side ? 1.5 : -1.5) };
   if (t === "hoop" && m.lie[side]) from = { x: m.lie[side].x + 2, y: m.lie[side].y };
   p.x = from.x + 1.5; p.y = from.y - 2.5; p.tx = p.x; p.ty = p.y; p.face = 1;
+  if (m.humTeam(side)) { m.ctl[side].cur = p; }
   b.vis = true; b.x = from.x; b.y = from.y; b.z = m.thrown && !m.table ? m.figH * 0.6 : 0; b.fly = null;
   if (m.table) { p.x = 106; p.y = clamp(from.y, 2, W - 2); p.tx = p.x; p.ty = p.y; }
   m.pause = 0.8;
+  if (m.humTeam(side)) { m.after(0.5, () => { m.aim = { side, p, from, fx: from.x, fy: from.y, lx: m.target.x, ly: m.target.y, ang: 0, pow: 0, phase: 0, charging: false, until: m.t + 12, show: true }; m.setPrompt(side, "Stick: aim · hold A, release at the right power"); m.ctl[side].edge.a = 0; }); return; }
   m.after(0.8, () => tgtSend(m, side, p, from));
+}
+// a person's turn at a target: aim with the stick, hold A to swing a power meter, release to send it
+function tgtAim(m, dt) {
+  const A = m.aim, C = m.ctl[A.side], T = m.target, base = Math.atan2(T.y - A.fy, T.x - A.fx), dT = Math.hypot(T.x - A.fx, T.y - A.fy);
+  A.ang = clamp(A.ang + C.pad.x * dt * 0.55, -0.6, 0.6);
+  if (C.held.a) { A.charging = true; A.phase += dt * 1.25; A.pow = 0.5 - 0.5 * Math.cos(A.phase * Math.PI); }
+  const reach = dT * (A.charging ? A.pow / 0.75 : 1);
+  A.lx = A.fx + Math.cos(base - A.ang) * reach; A.ly = A.fy + Math.sin(base - A.ang) * reach;
+  m.setPrompt(A.side, "Power " + Math.round(A.pow * 100) + "% · aim " + (A.ang > 0.02 ? "left " : A.ang < -0.02 ? "right " : "straight ") + "· ideal power 75%");
+  if ((A.charging && !C.held.a) || m.t > A.until) { m.aim = null; m.setPrompt(A.side, ""); m.humShot = { ang: A.ang, pow: A.charging ? A.pow : 0.75, base, dT }; tgtSend(m, A.side, A.p, A.from); m.humShot = null; }
 }
 function tgtSend(m, side, p, from) {
   const g = m.g, W = m.W, c = W / 2, t = m.tgt, b = m.ball, T = m.target, gr = m.ground;
   p.act = 0.45; p.actPose = m.strikePose(); p.toolAng = 1.2;
   const air = gr === "dead", sd = m.thrown ? 7 : 6;
-  const gauss = () => (m.R() + m.R() + m.R() - 1.5) * 1.15;
+  const H = m.humShot, gauss = H ? () => (m.R() + m.R() + m.R() - 1.5) * 0.35 : () => (m.R() + m.R() + m.R() - 1.5) * 1.15;
+  // where a person's shot would go before any wobble
+  const HX = H ? from.x + Math.cos(H.base - H.ang) * H.dT * H.pow / 0.75 : 0, HY = H ? from.y + Math.sin(H.base - H.ang) * H.dT * H.pow / 0.75 : 0, Herr = H ? Math.hypot(HX - T.x, HY - T.y) : 0;
   const rec = (x, y, z) => { m.lying.push({ x, y, z: z || 0, side, type: b.type }); };
   const advance = () => { m.sent++; m.sentBy[side]++; m.turn = 1 - m.turn; b.vis = false; m.pause = 0.5; m.after(0.5, () => tgtNext(m)); };
   if (t === "hole") {
     const dH = Math.hypot(T.x - from.x, T.y - from.y), putt = dH < 14;
     let nx, ny, holed = false;
-    if (putt) { holed = m.R() < (dH < 6 ? 0.85 : 0.5); nx = holed ? T.x : T.x + gauss() * 2.5 + 1; ny = holed ? T.y : T.y + gauss() * 2.5; }
+    if (H) { holed = putt && Herr < 1.6; const go = Math.min(H.dT * H.pow / 0.75, putt ? 30 : 62), a = H.base - H.ang + gauss() * 0.04; nx = holed ? T.x : from.x + Math.cos(a) * go; ny = holed ? T.y : clamp(from.y + Math.sin(a) * go, 3, W - 3); if (!putt && Math.hypot(nx - T.x, ny - T.y) < 1.4) { holed = true; nx = T.x; ny = T.y; } }
+    else if (putt) { holed = m.R() < (dH < 6 ? 0.85 : 0.5); nx = holed ? T.x : T.x + gauss() * 2.5 + 1; ny = holed ? T.y : T.y + gauss() * 2.5; }
     else { const go = Math.min(dH, 52) * (0.85 + m.R() * 0.2), a = Math.atan2(T.y - from.y, T.x - from.x) + gauss() * 0.14; nx = from.x + Math.cos(a) * go; ny = clamp(from.y + Math.sin(a) * go, 3, W - 3); }
     m.strokes[side]++;
     m.fly({ x: nx, y: ny, z: 0 }, putt ? 0.9 : 1.3, putt || gr === "required" ? 0 : dH * 0.22, () => {
@@ -637,7 +764,7 @@ function tgtSend(m, side, p, from) {
     return;
   }
   if (t === "pins") {
-    const off = gauss() * 4.2, ty = c + off; let down = 0;
+    const off = H ? HY - c + gauss() : gauss() * 4.2, ty = c + off; let down = 0;
     m.fly({ x: T.x - 4, y: ty, z: 0 }, 1.5, air ? 6 : 0, () => {
       m.pins.forEach(pn => { if (pn.up && m.R() < clamp(1.25 - Math.abs(pn.y - ty) / 4.2, 0.02, 0.97)) { pn.up = false; down++; } });
       const left = m.pins.filter(pn => pn.up).length; let pts = down;
@@ -650,7 +777,7 @@ function tgtSend(m, side, p, from) {
     return;
   }
   if (t === "hoop") {
-    const gi = m.gateAt[side], G = m.gates[gi], thru = m.R() < 0.55;
+    const gi = m.gateAt[side], G = m.gates[gi], thru = H ? Math.abs(Math.atan2(G.y - from.y, G.x - from.x) - (H.base - H.ang)) < 0.09 : m.R() < 0.55;
     const nx = thru ? G.x - 6 : G.x + 2 + m.R() * 6, ny = thru ? G.y + gauss() : G.y + (m.R() < 0.5 ? -1 : 1) * (2.5 + m.R() * 3);
     m.fly({ x: nx, y: ny, z: 0 }, 1.1, air ? 5 : 0, () => {
       m.lie[side] = { x: nx, y: ny }; m.lying = m.lying.filter(o => o.side !== side); rec(nx, ny);
@@ -661,7 +788,7 @@ function tgtSend(m, side, p, from) {
     return;
   }
   if (["frame", "posts", "body"].includes(t)) {
-    const kp = m.keeper, base = t === "body" ? 0.45 : (kp ? 0.45 : 0.68), hit = m.R() < base;
+    const kp = m.keeper, base = t === "body" ? 0.45 : (kp ? 0.45 : 0.68), hit = H ? Math.abs(HY - (t === "body" && kp ? kp.y : c)) < (t === "body" ? 2 : 5.5) && Math.abs(H.pow - 0.75) < 0.3 && !(kp && t !== "body" && Math.abs(HY - kp.y) < 2.2 && m.R() < 0.7) : m.R() < base;
     const ty = t === "body" ? (hit ? kp.y : kp.y + (m.R() < 0.5 ? -5 : 5)) : c + (hit ? (m.R() - 0.5) * 9 : (kp && m.R() < 0.6 ? 0 : (m.R() < 0.5 ? -10 : 10)));
     const saved = !hit && kp && t !== "body" && Math.abs(ty - c) < 1; if (saved) { kp.busy = m.t + 1; kp.bx = kp.x; kp.by = c; kp.act = 0.8; kp.actPose = "reach"; }
     m.fly({ x: T.x, y: saved ? kp.y : ty, z: t === "posts" ? 8 : 2 }, 1.0, air || t === "posts" ? 9 : 1, () => {
@@ -673,8 +800,9 @@ function tgtSend(m, side, p, from) {
   // closest to the mark, or scoring zones
   const board = m.board;
   let nx = T.x + gauss() * sd * 0.9, ny = T.y + gauss() * sd * 0.8, nz = 0;
-  if (board) { nx = T.x; ny = T.y + gauss() * 3.4; nz = m.boardZ + gauss() * 3.2; }
-  if (t === "line") nx = T.x + 2 + Math.abs(gauss()) * 9 - (m.R() < 0.18 ? 8 : 0);
+  if (H) { nx = HX + gauss(); ny = HY + gauss(); }
+  if (board) { nx = T.x; ny = H ? HY + gauss() : T.y + gauss() * 3.4; nz = H ? m.boardZ + (H.pow - 0.75) * 16 + gauss() : m.boardZ + gauss() * 3.2; }
+  if (t === "line") nx = H ? HX : T.x + 2 + Math.abs(gauss()) * 9 - (m.R() < 0.18 ? 8 : 0);
   ny = clamp(ny, 2, W - 2);
   m.fly({ x: nx, y: ny, z: nz }, board ? 0.6 : 1.7, board ? 1.5 : air ? Math.hypot(nx - from.x, ny - from.y) * 0.22 : 0, () => {
     if (!board && (m.contact === "limited" || m.contact === "full")) { const hitO = m.lying.find(o => Math.hypot(o.x - nx, o.y - ny) < 3.2); if (hitO) { hitO.x -= 5 + m.R() * 5; hitO.y += (m.R() - 0.5) * 8; m.say("A takeout: the " + m.on + " already lying there is knocked away, which is legal here.", "contact"); } }
@@ -735,6 +863,7 @@ FORMS.tgt = {
   },
   step(m, dt) {
     if (m.g("clock") === "timed" && m.tick(dt)) return;
+    if (m.aim) tgtAim(m, dt);
     const k = m.keeper; if (k) { if (k.busy > m.t) { k.tx = k.bx; k.ty = k.by; } else { k.tx = k.hx; k.ty = m.W / 2 + Math.sin(m.t * (m.tgt === "body" ? 2.3 : 1.2)) * (m.tgt === "body" ? 6 : 4); } }
   },
   back(m, c) { const V = m.V; vLine(c, V, [m.mark.x + 2, m.W / 2 - 6], [m.mark.x + 2, m.W / 2 + 6], SURF[m.g("surface")].line, 2); },
@@ -783,9 +912,21 @@ FORMS.cmb = {
     if (m.mode === "keep" && m.holder) { m.held += dt; if (m.held > 6) { m.held = 0; m.pts[m.holder.team]++; m.say("Kept hold of the " + m.on + " for a full count: a point.", "target"); if (m.pts[m.holder.team] >= 3) return cmbWin(m, m.holder.team, m.names[m.holder.team] + " keep the " + m.on + " three times.", "target"); } }
     m.btime -= dt; const s = Math.max(0, Math.ceil(m.btime)); m.clockTxt = "bout " + m.bouts + " · 0:" + String(s).padStart(2, "0") + " · points " + m.pts[0] + "–" + m.pts[1];
     if (m.btime <= 0) { const w = m.pts[0] === m.pts[1] ? (m.R() < 0.5 ? 0 : 1) : (m.pts[0] > m.pts[1] ? 0 : 1); return cmbWin(m, w, m.pts[0] === m.pts[1] ? "Time. Level on points, so the judges pick " + m.names[w] + "." : "Time. " + m.names[w] + " ahead on points.", "clock"); }
-    if (m.t < m.next || d > m.reach + 4) return;
-    m.next = m.t + 0.7 + m.R() * 0.6;
-    const at = m.R() < 0.5 ? A : B, df = at === A ? B : A, dir = at === A ? -1 : 1, tool = m.g("tool"), ok = m.R() < 0.42;
+    // a person steps in and out with the stick, strikes with A and guards with B
+    let at = null, ok = false;
+    if (m.ctl) for (let t = 0; t < 2; t++) if (m.humTeam(t)) {
+      const me = m.act[t], C = m.ctl[t]; C.cur = me; if (t === 0) A.ty += C.pad.x * 6; else B.ty += C.pad.x * 6;
+      m.setPrompt(t, "A strike when close · hold B to guard");
+      if (m.press(t, "a")) { if (d <= m.reach + 3 && m.t > (C.cool || 0)) { C.cool = m.t + 0.45; at = me; ok = m.R() < (m.ctl[1 - t] && m.ctl[1 - t].held.b ? 0.25 : 0.55); } }
+    }
+    if (!at) {
+      if (m.t < m.next || d > m.reach + 4) return;
+      m.next = m.t + 0.7 + m.R() * 0.6;
+      const cand = [A, B].filter(x => !m.humTeam(x.team)); if (!cand.length) return;
+      at = cand[Math.floor(m.R() * cand.length)]; const df0 = at === A ? B : A;
+      ok = m.R() < (m.humTeam(df0.team) && m.ctl[df0.team].held.b ? 0.14 : 0.42);
+    }
+    const df = at === A ? B : A, dir = at === A ? -1 : 1, tool = m.g("tool");
     at.act = 0.35; at.actPose = tool === "blade" || tool === "stick" ? "lunge" : tool === "foot" ? "kick" : tool === "palm" ? "swing" : "hold"; at.toolAng = 1.5;
     at.y += dir * 1.5; at.ty = at.y;
     if (m.R() < 0.045) {
@@ -837,7 +978,7 @@ function racePath(m, u, lane) {
   return { x: 93 - u * 86, y: y0 };
 }
 function raceStart(m) {
-  m.heat++; m.done = []; m.go = m.t + 1.6; m.finished = false;
+  m.heat++; m.done = []; m.go = m.t + 1.6; m.finished = false; if (m.ctl) m.ctl.forEach(c => c && (c.taps = []));
   m.agents.forEach((a, i) => { a.u = 0; a.v = m.v0 * (0.9 + m.R() * 0.2); a.lane = m.lanes ? i : i * 0.85; a.stun = 0; a.out = false; a.z = 0; const p = racePath(m, 0, a.lane); a.x = p.x; a.y = p.y; a.tx = p.x; a.ty = p.y; a.idle = "squat"; a.rot = 0; a.pose = "squat"; a.tag = null; });
   m.say("On your marks. Go early and you are out.", "restart");
 }
@@ -854,19 +995,28 @@ FORMS.race = {
     raceStart(m);
   },
   step(m, dt) {
+    // people run by tapping A and B as fast as they can, and jump with B at a barrier; a tap before the gun is a false start
+    if (m.ctl) for (let t = 0; t < 2; t++) if (m.humTeam(t)) {
+      const C = m.ctl[t], me = m.agents.filter(a => a.team === t).sort((p, q) => p.i - q.i)[0]; C.cur = me;
+      if (m.t < m.go) { m.setPrompt(t, "Wait for it… then tap A and B fast"); if (C.taps.length && !me.out) { me.out = true; me.tag = "DQ"; me.tagT = m.t + 99; m.say("False start: out of this heat.", "restart"); } C.taps = []; continue; }
+      C.taps = C.taps.filter(x => x > m.t - 1); const rate = C.taps.length; me.v = m.v0 * (0.45 + Math.min(1, rate / 8) * 0.8);
+      m.setPrompt(t, "Tap A and B fast" + (m.obst.length ? " · B to jump the barriers" : "") + " · " + rate + " taps a second");
+      me.jumpT = C.bT;
+    }
     if (m.t < m.go) return;
     let lead = 0;
     m.agents.forEach(a => {
       if (a.out) return; a.idle = "stand";
       if (a.u >= 1) return;
       if (a.stun > 0) { a.stun -= dt; return; }
-      const before = a.u; a.u = Math.min(1, a.u + a.v * (0.9 + m.R() * 0.2) * dt); a.phase += dt * 13; a.pose = "run"; a.act = 0.1; a.actPose = "run";
+      const before = a.u; a.u = Math.min(1, a.u + a.v * (m.isHum(a) ? 1 : 0.9 + m.R() * 0.2) * dt); a.phase += dt * 13; a.pose = "run"; a.act = 0.1; a.actPose = "run";
       if (!m.lanes) a.lane += (a.i * 0.55 - a.lane) * dt * 0.5;
       const p = racePath(m, a.u, a.lane), q = racePath(m, Math.min(1, a.u + 0.01), a.lane); a.face = q.y - p.y >= 0 ? 1 : -1; if (Math.abs(q.y - p.y) < 0.05) a.face = 1;
       a.x = a.tx = p.x; a.y = a.ty = p.y; a.z = 0;
       for (const ou of m.obst) {
         const du = a.u - ou; if (m.tgt === "pins" && Math.abs(du) < 0.03) a.z = (1 - Math.abs(du) / 0.03) * m.figH * 0.6;
-        if (before < ou && a.u >= ou && m.R() < 0.1) {
+        const jumped = m.isHum(a) && m.t - (a.jumpT || -9) < 0.45;
+        if (before < ou && a.u >= ou && (m.isHum(a) ? !jumped && m.R() < 0.85 : m.R() < 0.1)) {
           if (m.tgt === "hoop") { a.out = true; a.tag = "DQ"; a.tagT = m.t + 99; m.say("Missed a gate: disqualified.", "target"); }
           else if (m.ground === "dead") { a.out = true; a.down = 99; m.say("Clipped the barrier and fell. In this sport a fall ends your race.", "ground"); }
           else { a.stun = 0.7; a.down = 0.6; m.say("Clipped a barrier: it costs time, not the race.", "target"); }
@@ -920,9 +1070,14 @@ FORMS.jdg = {
   },
   step(m, dt) {
     const a = m.cur, c = m.W / 2; if (!a) return;
-    if (m.phase === "run") { m.pt += dt; a.act = 0.1; a.actPose = "run"; a.phase += dt * 14; a.x = 86 - Math.min(1, m.pt / 0.9) * (m.dive ? 5 : 26); a.tx = a.x; if (m.pt >= 0.9) { m.phase = "air"; m.pt = 0; m.x0 = a.x; m.airT = 1.25; m.flips = 1 + Math.floor(m.R() * 3); m.qual = m.R(); } }
+    const H = m.isHum(a) || (m.humTeam(a.team) && (m.ctl[a.team].cur = a)), C = H ? m.ctl[a.team] : null;
+    if (!H) m.setPrompt(-1, "");
+    if (H && m.phase === "run") m.setPrompt(a.team, "A to take off at the end of the run-up · B for each twist · A to land");
+    if (m.phase === "run") { m.pt += dt; a.act = 0.1; a.actPose = "run"; a.phase += dt * 14; a.x = 86 - Math.min(1, m.pt / 0.9) * (m.dive ? 5 : 26); a.tx = a.x; if (m.pt >= 0.9) { m.phase = "air"; m.pt = 0; m.x0 = a.x; m.airT = 1.25; m.flips = 1 + Math.floor(m.R() * 3); m.qual = m.R();
+      if (H) { const e = C.aT > m.t - 1.4 ? Math.abs(C.aT - m.t) : 1; m.take = clamp(1 - e / 0.4, 0, 1); m.flips = 0; m.qual = 0; C.edge.a = 0; C.edge.b = 0; } } }
     else if (m.phase === "air") {
-      m.pt += dt; const u = Math.min(1, m.pt / m.airT); a.x = m.x0 + (34 - m.x0) * u; a.tx = a.x; a.z = (m.dive ? 12 * (1 - u) : 0) + 15 * 4 * u * (1 - u) * (m.dive ? 0.5 : 1); a.rot = -u * Math.PI * 2 * m.flips; a.act = 0.1; a.actPose = "squat";
+      m.pt += dt; const u = Math.min(1, m.pt / m.airT);
+      if (H) { if (m.press(a.team, "b") && m.flips < 4) m.flips++; if (m.press(a.team, "a") && !m.landT) m.landT = u; if (u >= 1) { const l = m.landT ? clamp(1 - Math.abs(m.landT - 0.88) / 0.16, 0, 1) : 0; m.qual = clamp(m.take * 0.45 + l * 0.55 - Math.max(0, m.flips - 2) * 0.12, 0, 1); if (!m.flips) m.flips = 1; m.landT = 0; m.setPrompt(a.team, ""); } } a.x = m.x0 + (34 - m.x0) * u; a.tx = a.x; a.z = (m.dive ? 12 * (1 - u) : 0) + 15 * 4 * u * (1 - u) * (m.dive ? 0.5 : 1); a.rot = -u * Math.PI * 2 * m.flips; a.act = 0.1; a.actPose = "squat";
       if (u >= 1) {
         a.z = 0; a.rot = 0; a.dry = false; m.phase = "land"; let ded = 0, note = "Stuck the landing.";
         if (m.qual < 0.1) { a.down = 1.0; ded = m.ground === "dead" ? 99 : m.ground === "once" ? 1.5 : 1; note = m.ground === "dead" ? "A fall. In this sport that is a zero." : "A fall: a heavy deduction."; }

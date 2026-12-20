@@ -316,9 +316,25 @@
     const full = document.fullscreenElement === $("stadium"), w = mcv.clientWidth, d = window.devicePixelRatio || 1;
     const room = full ? window.innerHeight - 250 : Math.min(window.innerHeight * 0.8, 900);
     const V = sim.layout(w, Math.max(320, room)); mcv.style.height = V.h + "px"; mcv.width = w * d; mcv.height = V.h * d; mx.setTransform(d, 0, 0, d, 0, 0); }
+  const HELP = {
+    inv: "Move with the arrow keys, WASD or the stick. With the ball: A shoots, B passes. Without it: A tackles, B switches player.",
+    net: "Move to the dashed marker. Press A as it reaches you; the stick aims (up for deep, sideways for the lines). A also serves.",
+    wall: "Move to the dashed marker. Press A as it reaches you; the stick aims. A also serves.",
+    str: "Batting: press A as the ball arrives, aim with the stick, push down for a grounder. Pitching: A throws; up for fast, down for slow.",
+    tgt: "Aim with the stick. Hold A: the power meter swings; let go near 75%.",
+    cmb: "Stick in and out, A to strike when in range, hold B to guard.",
+    race: "Tap A and B as fast as you can. B jumps a barrier. Don't move before the gun.",
+    jdg: "A to take off at the end of the run-up, B for each twist in the air, A again just before landing.",
+  };
+  const net = { ws: null, code: null, id: null, n: 0, role: null, peers: new Map(), ready: false, peerCount: 0, lastSnap: 0, S: null, err: "" };
   function startMatch() {
-    const S = st.S; st.caps = []; st.sim = new Sim(S);
-    st.sim.onSay = (text, k) => { st.caps.unshift({ text, k }); st.caps.length = Math.min(st.caps.length, 4); renderCaps(); };
+    const S = (net.role === "guest" && net.S) ? net.S : st.S; st.caps = []; st.sim = new Sim(S);
+    if (st.play === "cpu") st.sim.control(0, true);
+    if (st.play === "online" && net.ready) { st.sim.control(0, net.role === "host"); st.sim.control(1, net.role === "host" && net.peerCount > 0); }
+    if (st.play === "online" && net.role === "guest") st.sim.remote = true;
+    { const ph = $("playhelp"), f = S.genes.form.v; ph.hidden = st.play === "watch"; ph.innerHTML = st.play === "watch" ? "" : "<b>" + (st.play === "online" && net.role === "guest" ? "You are P2, the blue ring." : st.play === "online" && net.role === "watcher" ? "You are watching." : "You are P1, the gold ring.") + "</b> " + esc(HELP[f] || "") + " <span>Keys: arrows or WASD · A = Space, J or Z · B = Shift, K or X. A gamepad works too.</span>"; }
+    if (st.play === "online" && net.role === "host" && net.ready) netSend({ k: "sport", S });
+    st.sim.onSay = (text, k) => { st.caps.unshift({ text, k }); st.caps.length = Math.min(st.caps.length, 4); renderCaps(); if (net.role === "host" && net.ready) netSend({ k: "cap", text, kk: k }); };
     sizeMatch(); renderCaps(); billing();
     const n = S.genes.team.v, shown = st.sim.nShow, f = S.genes.form.v;
     $("matchfine").textContent = (n > shown && !["race", "jdg", "cmb", "tgt"].includes(f) ? "Showing " + shown + " a side of the " + n + " so you can see what is going on. " : "") + "Every line under the pitch names the rule that just did something.";
@@ -377,7 +393,11 @@
   function loop(now) {
     raf = 0; if (st.panel !== "match" || !st.sim) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now; const m = st.sim;
-    if (!st.paused) for (let i = 0; i < st.speed; i++) m.step(dt);
+    pollInput();
+    if (m.remote) m.ease(dt);
+    else if (!st.paused) for (let i = 0; i < (st.play === "watch" ? st.speed : 1); i++) m.step(dt);
+    if (net.role === "host" && net.ready && now - net.lastSnap > 66) { net.lastSnap = now; netSend({ k: "sn", s: m.snap() }); }
+    const pr = $("prompt"); const ptxt = st.play !== "watch" && net.role !== "watcher" ? ((m.prompts || [])[net.role === "guest" ? 1 : 0] || "") : ""; if (pr.textContent !== ptxt) pr.textContent = ptxt; pr.hidden = !ptxt;
     const V = m.V; mx.clearRect(0, 0, V.cw, V.h); stands(m); m.draw(mx); matchSounds(m);
     if (m.over) { mx.fillStyle = "rgba(28,42,58,.78)"; mx.fillRect(0, 0, V.cw, 40); mx.fillStyle = "#f3ecdc"; mx.font = "800 20px 'Avenir Next Condensed','Arial Narrow',sans-serif"; mx.textAlign = "center"; mx.fillText(m.over.w < 0 ? "A DRAW" : (m.names[m.over.w] + " WIN").toUpperCase(), V.cw / 2, 27); }
     if (now - hudT > 150) { hudT = now; hud(); }
@@ -446,6 +466,9 @@
 </ul>
 <p>This is the clearest test of arbitrariness on the page. The same named sport, a few decades apart, would land in different places on the map.</p>
 <p>Caveats specific to time: a sport's period rules are applied worldwide, so 1000 CE wrestling is one thing everywhere; arrival dates are rounded and many are estimates; folk games before codification are represented only where a dataset sport stands in for them (mob football, lacrosse, sepak raga), so most of the world's traditional games are missing, and pre-modern Africa, Australia and the Pacific in particular look emptier than they were.</p>
+<h3>Playing it</h3>
+<p>Step 4 can be watched or played. <b>Play the computer</b> hands you the home side; the computer still plays everyone else on it, and you take over whoever matters at that moment: the ball carrier or the nearest chaser, the receiver, the batter or pitcher, the thrower, the fighter, the runner, the diver. Every engine gets the same two buttons. A is the main act (shoot, hit, swing, throw, strike, take off) and B the second one (pass, switch, guard, jump, twist). The rules still bite you: in a one-touch sport the ball must leave your feet in under half a second, a must-pass restart cannot be shot, a tap before the gun is a false start.</p>
+<p><b>Play online</b> opens a room with a four-letter code on the same small Cloudflare relay Beat-Off and Crush Commando use. The host's browser runs the match and the rules, and sends the picture about fifteen times a second; the second player sends only their stick and buttons, so the two of you can never disagree about what happened. The second player also gets the host's sport, whatever their own map says. Anyone else who joins watches, and steps in if a player leaves.</p>
 <h3>The victory music</h3>
 <p>Step 5 gives each made-up sport the music a crowd would play when it is won. ${TRADS.length} traditions are written down the same way the sports are: eleven musical habits each (lead instrument, drums, meter, tempo, scale, harmony, shape, what the crowd does, hands and feet, noisemakers, words), with a place, a starting year and a reason tag. They run from Pindar's odes and the Roman triumph to sumo's tower drums, the zurkhaneh, Kırkpınar's davul and zurna, Naadam's praise singers, Bhutanese archery songs, kabaddi's one-breath cant, calypso at Lord's in 1950, Anfield's hymn, the Belgian "olé", the Brugge riff, the haka, samba drums, the bombo, vuvuzelas, college fight songs, the stadium organ and "Charge!", the goal horn, NFL Films brass, the TV theme, the stomp-stomp-clap, the synth anthem and the silence of Wimbledon.</p>
 <p>The music follows the pieces of the sport. Each donor sport passes on its own crowd's music (72% of its share) and the music of the town where it was born (28%), in proportion to how many of the sport's rules it gave. On the world map, the music of the place you tapped joins at 30%. Then each musical habit is spliced from one of those traditions by weighted draw, and a bandleader fixes what cannot be played: bagpipes force a drone, a bugle can only play its natural notes, a drum ends free time, vuvuzelas set the key to B-flat, and silence wins only if the sports that ask for it are the majority. The year slider applies too: before 1929 there is no stadium organ, before 1963 no terrace hymn, before 1985 no "olé".</p>
@@ -554,5 +577,94 @@
   let rz = 0; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (st.panel === "map") drawMap(); if (st.panel === "kit") renderKit(); if (st.panel === "match") sizeMatch(); }, 120); });
 
   readHash(); setEra(); relayout(); modeUI(); yearUI(); regen(); poolUI(); drawMap();
-  window.MEGA = { st, show, regen, cfg, setMode, drawMap };
+  // ======================= play =======================
+  // Watch: the computer plays both sides. Play the computer: you take the home side (yellow ring, P1).
+  // Play online: two people, one room on the shared Cloudflare relay; the host's browser runs the match.
+  st.play = "watch";
+  function setPlay(pm) {
+    if (pm === st.play) return; st.play = pm;
+    document.querySelectorAll("#playseg button").forEach(b => b.classList.toggle("on", b.dataset.pm === pm));
+    const touch = matchMedia("(pointer: coarse)").matches; $("touchpad").hidden = pm === "watch" || !touch;
+    $("spd").hidden = pm !== "watch";
+    if (pm !== "online") netClose();
+    $("online").hidden = pm !== "online"; if (pm === "online") onlineUI();
+
+    st.speed = 1; $("spd").textContent = "Speed 1×"; startMatch();
+    if (pm !== "watch") setTimeout(() => $("stadium").scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+  }
+  document.querySelectorAll("#playseg button").forEach(b => b.onclick = () => setPlay(b.dataset.pm));
+  // ---- input: keys, a touch stick and buttons, a gamepad ----
+  const keys = {}, KA = ["Space", "KeyJ", "KeyZ", "Enter"], KB = ["ShiftLeft", "ShiftRight", "KeyK", "KeyX"];
+  const playing = () => st.panel === "match" && st.play !== "watch" && st.sim;
+  window.addEventListener("keydown", e => { if (!playing() || e.target.tagName === "INPUT") return; keys[e.code] = true; if (/^Arrow|Space/.test(e.code)) e.preventDefault(); });
+  window.addEventListener("keyup", e => { keys[e.code] = false; });
+  const touchIn = { x: 0, y: 0, a: false, b: false };
+  (function stickUI() {
+    const el = $("stick"), knob = el.querySelector("i"); let id = null;
+    const at = e => { const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let x = (e.clientX - cx) / (r.width / 2), y = (e.clientY - cy) / (r.height / 2); const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } touchIn.x = x; touchIn.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
+    el.addEventListener("pointerdown", e => { id = e.pointerId; el.setPointerCapture(id); at(e); });
+    el.addEventListener("pointermove", e => { if (e.pointerId === id) at(e); });
+    const up = e => { if (e.pointerId !== id) return; id = null; touchIn.x = touchIn.y = 0; knob.style.transform = ""; };
+    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    [["bA", "a"], ["bB", "b"]].forEach(([b, k]) => { const x = $(b); x.addEventListener("pointerdown", e => { e.preventDefault(); touchIn[k] = true; }); ["pointerup", "pointercancel", "pointerleave"].forEach(ev => x.addEventListener(ev, () => { touchIn[k] = false; })); });
+  })();
+  let lastSent = "";
+  function readInput() {
+    let x = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0), y = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+    let a = KA.some(k => keys[k]) || touchIn.a, b = KB.some(k => keys[k]) || touchIn.b;
+    if (touchIn.x || touchIn.y) { x = touchIn.x; y = touchIn.y; }
+    const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g) : null;
+    if (gp) { if (Math.hypot(gp.axes[0], gp.axes[1]) > 0.2) { x = gp.axes[0]; y = gp.axes[1]; } if (gp.buttons[14] && gp.buttons[14].pressed) x = -1; if (gp.buttons[15] && gp.buttons[15].pressed) x = 1; if (gp.buttons[12] && gp.buttons[12].pressed) y = -1; if (gp.buttons[13] && gp.buttons[13].pressed) y = 1; a = a || gp.buttons[0].pressed; b = b || (gp.buttons[1] && gp.buttons[1].pressed) || (gp.buttons[2] && gp.buttons[2].pressed); }
+    const mg = Math.hypot(x, y); if (mg > 1) { x /= mg; y /= mg; }
+    return { pad: { x, y }, a, b };
+  }
+  function pollInput() {
+    if (!playing()) return; const inp = readInput(), m = st.sim;
+    if (net.role === "guest") { const k = JSON.stringify([Math.round(inp.pad.x * 20), Math.round(inp.pad.y * 20), inp.a, inp.b]); if (k !== lastSent) { lastSent = k; netSend({ k: "in", i: inp }); } return; }
+    m.input(0, inp);
+  }
+  // ---- online: rooms on the shared relay (the same one Beat-Off and Crush Commando use) ----
+  const MP_SERVER = new URLSearchParams(location.search).get("server") || "wss://crush-commando-mp.samuelling.workers.dev";
+  const code4 = () => Array.from({ length: 4 }, () => "BCDFGHJKLMNPQRSTVWXZ"[Math.floor(Math.random() * 20)]).join("");
+  function netSend(e, to) { const ws = net.ws; if (!ws || ws.readyState !== 1 || !net.id) return; const o = { t: "ev", e }; if (to) o.to = to; ws.send(JSON.stringify(o)); }
+  function netClose() { if (net.ws) { const w = net.ws; net.ws = null; try { w.close(); } catch (_) { } } Object.assign(net, { code: null, id: null, role: null, ready: false, peerCount: 0, S: null }); net.peers.clear(); history.replaceState(null, "", location.pathname + location.hash); }
+  function roles() {
+    const all = [{ id: net.id, n: net.n }].concat([...net.peers.values()]).sort((a, b) => a.n - b.n);
+    net.hostId = all[0].id; const was = net.role; net.role = net.hostId === net.id ? "host" : all[1] && all[1].id === net.id ? "guest" : "watcher";
+    net.peerCount = all.length - 1; net.ready = all.length >= 2;
+    if (was !== net.role || true) { onlineUI(); if (st.play === "online") startMatch(); }
+  }
+  function joinRoom(code) {
+    netClose(); net.code = code.toUpperCase(); onlineUI("Connecting…");
+    let ws; try { ws = new WebSocket(MP_SERVER + "/room/megasportz-" + net.code.toLowerCase()); } catch (e) { return onlineUI("Could not reach the game server."); }
+    net.ws = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ t: "hi", name: "Player", col: 0 }));
+    ws.onmessage = ev => { if (net.ws !== ws || ev.data === "pong") return; let m; try { m = JSON.parse(ev.data); } catch (_) { return; } onNet(m); };
+    ws.onclose = ev => { if (net.ws !== ws) return; net.ws = null; net.ready = false; onlineUI(ev.reason === "room full" ? "That room is full." : "Lost the connection to the room."); if (st.play === "online") startMatch(); };
+    history.replaceState(null, "", location.pathname + "?room=" + net.code + location.hash);
+  }
+  setInterval(() => { if (net.ws && net.ws.readyState === 1) net.ws.send("ping"); }, 20000);
+  function onNet(m) {
+    if (m.t === "welcome") { net.id = m.id; net.n = m.n; (m.peers || []).forEach(p => net.peers.set(p.id, { id: p.id, n: p.n })); roles(); return; }
+    if (m.t === "join") { net.peers.set(m.id, { id: m.id, n: m.n }); roles(); return; }
+    if (m.t === "leave") { net.peers.delete(m.id); roles(); return; }
+    if (m.t !== "ev" || !m.e) return;
+    const e = m.e, from = m.id;
+    if (e.k === "sport" && from === net.hostId && e.S && e.S.genes) { net.S = e.S; st.S = e.S; st.rb = buildRulebook(e.S); st.mus = null; if (st.play === "online") startMatch(); return; }
+    if (e.k === "sn" && from === net.hostId && st.sim && st.sim.remote) { st.sim.applySnap(e.s); return; }
+    if (e.k === "cap" && from === net.hostId) { st.caps.unshift({ text: e.text, k: e.kk }); st.caps.length = Math.min(st.caps.length, 4); renderCaps(); return; }
+    if (e.k === "in" && net.role === "host" && st.sim && st.sim.ctl && st.sim.ctl[1]) { const g = [...net.peers.values()].sort((a, b) => a.n - b.n)[0]; if (g && g.id === from) st.sim.input(1, e.i); return; }
+  }
+  function onlineUI(msg) {
+    const el = $("online"); if (st.play !== "online") return;
+    const link = location.origin + location.pathname + "?room=" + net.code + location.hash;
+    if (!net.code) { el.innerHTML = `<div class="row"><button id="mkroom">Create a room</button> or <input id="joincode" maxlength="4" placeholder="CODE" aria-label="Room code"><button id="joinroom">Join</button></div><div class="who">${esc(msg || "Two players: the room's host plays the home side (P1, yellow ring), the second player the away side (P2, blue). Anyone else watches.")}</div>`; $("mkroom").onclick = () => joinRoom(code4()); $("joinroom").onclick = () => { const c = $("joincode").value.trim(); if (/^[a-z]{4}$/i.test(c)) joinRoom(c); }; return; }
+    const who = !net.id ? (msg || "Connecting…") : net.role === "host" ? (net.ready ? "You host and play the home side (P1). " + net.peerCount + (net.peerCount === 1 ? " other person" : " others") + " in the room." : "Waiting for a second player. Send them the code or the link.") : net.role === "guest" ? "You play the away side (P2, blue ring). The host's browser runs the match." : "The room has two players already; you are watching.";
+    el.innerHTML = `<div>Room</div><div class="code">${esc(net.code)}</div><div class="link">${esc(link)}</div><div class="row"><button id="cplink">Copy link</button><button id="leave">Leave</button></div><div class="who">${esc(msg && net.id ? msg : who)}</div>`;
+    $("cplink").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(link); $("cplink").textContent = "Copied"; };
+    $("leave").onclick = () => { netClose(); onlineUI(); startMatch(); };
+  }
+  { const rc = new URLSearchParams(location.search).get("room"); if (rc && /^[a-z]{4}$/i.test(rc)) setTimeout(() => { show("match"); setPlay("online"); joinRoom(rc); }, 300); }
+
+  window.MEGA = { st, show, regen, cfg, setMode, drawMap, setPlay, net };
 })();

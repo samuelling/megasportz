@@ -71,8 +71,16 @@
 <section class="panel" id="p-match">
   <div class="stadium" id="stadium">
     <div class="billing" id="billing"></div>
+    <div class="seg playseg" id="playseg" role="group" aria-label="Watch or play">
+      <button data-pm="watch" class="on">Watch</button><button data-pm="cpu">Play the computer</button><button data-pm="online">Play online</button>
+    </div>
+    <div class="online" id="online" hidden></div>
     <div class="hud" id="hud"></div>
-    <canvas id="matchc"></canvas>
+    <div class="pitchwrap"><canvas id="matchc"></canvas>
+      <div class="touchpad" id="touchpad" hidden><div class="stick" id="stick"><i></i></div><div class="btns"><button id="bA">A</button><button id="bB">B</button></div></div>
+    </div>
+    <div class="prompt" id="prompt" hidden></div>
+    <p class="playhelp" id="playhelp" hidden></p>
     <div class="capbox" id="capbox"></div>
     <div class="controls">
       <button id="pp">Pause</button>

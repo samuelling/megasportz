@@ -6,6 +6,7 @@ Live at https://linglab.org/megasportz/
 
 - **Pooling window.** A second slider on Step 1 sets how far the blend reaches: from the single nearest sports, through a neighbourhood or a circle of land hundreds or thousands of km wide, out to the whole rules map or every bit of land on Earth.
 
+- **Watch or play.** Step 4 is watched, played against the computer, or played online by two people. Keyboard (arrows/WASD, A = Space/J/Z, B = Shift/K/X), a touch stick and buttons on phones, or a gamepad. Online rooms run on the shared relay (`wss://crush-commando-mp.samuelling.workers.dev/room/megasportz-CODE`); the host's browser runs `Sim`, sends `snap()` about 15 times a second, and the guest sends only inputs. `?room=CODE` joins; `?server=` points at another relay for testing.
 - **Anthem (step 5).** The victory music. 50 traditions, from Pindar's odes and sumo's tower drums to the stadium organ, the goal horn, NFL Films brass and Wimbledon's silence, each written as eleven musical habits with a place, a year and a reason. A sport inherits the music of the places its pieces came from; each habit is spliced from one tradition, a bandleader fixes what cannot be played, and the piece plays on The Mutt's 16-bit sampler (`audio/spc.js`) with a synthesized crowd. Turn on Sound in the match for a sting at every score and the piece at the end.
 - **The match** is drawn as the main event: full width, floodlit stands of fans in both colours, a scoreboard, and a full-screen button.
 
