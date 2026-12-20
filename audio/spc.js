@@ -97,6 +97,7 @@ class Spc extends AudioWorkletProcessor {
     return v;
   }
   on(m) {
+    if (!Number.isFinite(m.note) || !Number.isFinite(m.vel)) return;
     const p = this.p, vel = Math.pow(Math.max(1, m.vel) / 127, 1.3);
     if (this.kit) {
       const n = Math.round(m.note), e = this.kit[n] || this.kit[ALIAS[n]]; if (!e) return;
@@ -132,6 +133,7 @@ class Spc extends AudioWorkletProcessor {
         s2 = i + 1 < len ? pcm[i + 1] : lp >= 0 ? pcm[lp + (i + 1 - len) % ll] : 0; s3 = i + 2 < len ? pcm[i + 2] : lp >= 0 ? pcm[lp + (i + 2 - len) % ll] : 0;
       }
       const x = (s0 * G[g] + s1 * G[g + 1] + s2 * G[g + 2] + s3 * G[g + 3]) * v.env;
+      if (!(x === x) || !Number.isFinite(v.pos)) { v.on = false; continue; }   // never let a bad number into the mix
       L += x * v.gl; R += x * v.gr; live++;
       v.pos += v.step;
       if (v.pos >= len) { if (v.loop >= 0) v.pos = v.loop + (v.pos - len) % (len - v.loop); else v.on = false; }
@@ -149,7 +151,13 @@ class Spc extends AudioWorkletProcessor {
         else if (m.type === 'off') this.off(m);
         else if (m.type === 'alloff') { for (const v of this.v) if (v.on) { v.stage = 2; v.rDec = Math.max(v.env, 0.001) / (0.02 * RATE); } }
         else if (m.type === 'set') this.p[m.id] = m.value;
+        else if (m.type === 'kill') { this.dead = true; }
+        else if (m.type === 'flush') {   // forget every note posted before this message, and let the sounding ones go
+          this.q = this.q.filter((x) => !(x.seq < m.seq));
+          for (const v of this.v) if (v.on) { v.stage = 2; v.rDec = Math.max(v.env, 0.001) / (0.03 * RATE); }
+        }
       }
+      if (this.dead) { for (let j = i; j < n; j++) { Lo[j] = 0; if (Ro !== Lo) Ro[j] = 0; } return false; }
       if (!this.live && !this.cl && !this.cr && !this.pl && !this.pr && !this.v.some((v) => v.on)) { Lo[i] = 0; if (Ro !== Lo) Ro[i] = 0; continue; }
       this.ph += inc;
       while (this.ph >= 1) { this.tick(); this.ph -= 1; }
@@ -187,12 +195,15 @@ export default {
     const node = new AudioWorkletNode(ctx, NAME, { numberOfInputs: 0, outputChannelCount: [2], processorOptions: opts });
     node.connect(out);
     const fr = (t) => Math.max(0, Math.round((t ?? ctx.currentTime) * ctx.sampleRate));
+    let seq = 0; const post = (m) => { m.seq = ++seq; node.port.postMessage(m); };
     return {
-      noteOn(note, vel, t) { node.port.postMessage({ type: 'on', note, vel, frame: fr(t) }); },
-      noteOff(note, t) { node.port.postMessage({ type: 'off', note, frame: fr(t) }); },
-      set(id, value, t) { node.port.postMessage({ type: 'set', id, value, frame: fr(t) }); },
-      allOff(t) { node.port.postMessage({ type: 'alloff', frame: fr(t) }); },
-      dispose() { try { node.port.postMessage({ type: 'alloff', frame: 0 }); node.disconnect(); } catch (e) { /* gone */ } },
+      noteOn(note, vel, t) { post({ type: 'on', note, vel, frame: fr(t) }); },
+      noteOff(note, t) { post({ type: 'off', note, frame: fr(t) }); },
+      set(id, value, t) { post({ type: 'set', id, value, frame: fr(t) }); },
+      allOff(t) { post({ type: 'alloff', frame: fr(t) }); },
+      flush(t) { post({ type: 'flush', frame: fr(t) }); },
+      // a stopped processor must also say so, or it keeps running on the audio thread after it is disconnected
+      dispose() { try { node.port.postMessage({ type: 'kill', frame: 0 }); node.disconnect(); } catch (e) { /* gone */ } },
     };
   },
 };

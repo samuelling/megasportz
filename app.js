@@ -409,9 +409,11 @@
   $("again").onclick = () => startMatch();
   st.sound = false; let lastFlash = null, playedEnd = null;
   $("snd").onclick = async () => { st.sound = !st.sound; $("snd").textContent = st.sound ? "Sound on" : "Sound off"; if (st.sound) { await getBand(); } else stopMusic(); };
+  let lastSting = -1e9;
   function matchSounds(m) {
     if (!st.sound || !bandLive) return;
-    if (m.flash && m.flash !== lastFlash) { lastFlash = m.flash; if (!m.over) { const mu = music(); bandLive.stop(); setTimeout(() => bandLive.play(mu.sting), 190); } }
+    // a sting for a score, but not on top of one still ringing: fast-scoring sports would otherwise restart it every second
+    if (m.flash && m.flash !== lastFlash) { lastFlash = m.flash; const now = performance.now(); if (!m.over && now - lastSting > 3500) { lastSting = now; const mu = music(); bandLive.stop(); setTimeout(() => bandLive.play(mu.sting), 190); } }
     if (m.over && playedEnd !== m) { playedEnd = m; const mu = music(); bandLive.stop(); setTimeout(() => { bandLive.play(m.over.w < 0 ? mu.sting : mu.piece); }, 400); }
   }
   $("fs").onclick = () => { const el = $("stadium"); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); };

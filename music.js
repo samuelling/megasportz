@@ -531,7 +531,7 @@ const MUSICAUDIO = (() => {
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
       this.out.connect(comp); comp.connect(ctx.destination);
       this.dry = ctx.createGain(); this.dry.connect(this.out);
-      this.rev = ctx.createConvolver(); this.rev.buffer = makeIR(ctx, 2.4); const wet = ctx.createGain(); wet.gain.value = 0.22; this.rev.connect(wet); wet.connect(this.out);
+      this.rev = ctx.createConvolver(); this.rev.buffer = makeIR(ctx, 2.4); const wet = this.wet = ctx.createGain(); wet.gain.value = 0.22; this.rev.connect(wet); wet.connect(this.out);
       this.bus = ctx.createGain(); this.bus.connect(this.dry); this.bus.connect(this.rev);
       this.noise = makeNoise(ctx, 3); this.clapB = [makeClap(ctx, 34), makeClap(ctx, 60)]; this.stompB = makeStomp(ctx);
       return this;
@@ -558,13 +558,15 @@ const MUSICAUDIO = (() => {
       g.connect(this.bus); s.start(t, Math.random() * 2, 0.4); this.nodes.push(s);
     }
     play(piece, opts) {
-      opts = opts || {}; const ctx = this.ctx, t0 = ctx.currentTime + 0.12, G = piece.G, band = BANDS[G.lead];
+      opts = opts || {}; const ctx = this.ctx, t0 = Math.max(ctx.currentTime + 0.12, (this.quietAt || 0) + 0.02), G = piece.G, band = BANDS[G.lead];
+      const ok = x => Number.isFinite(x);
       const VO = {
         lead: [band.lead, { gain: 0.8 }], comp: [band.comp, { gain: 0.35 }], bass: [band.bass === "drone" ? "drone" : band.bass, { gain: 0.6 }], drone: ["drone", { gain: 0.45 }],
         solo: [G.crowd === "praise" || G.lead === "singer" ? "voice_m" : "voice_m", { gain: 0.8 }], chant: ["voice_m", { gain: 0.5 }], timp: ["timpani", { gain: 0.8 }],
       };
       piece.ev.forEach(e => {
-        const t = t0 + e.t;
+        if (!ok(e.t) || !ok(e.n) || !ok(e.v)) return;
+        const t = t0 + e.t; if (!ok(e.d) || e.d < 0.03) e = Object.assign({}, e, { d: 0.03 });
         if (e.part === "drum") { const k = this.voice(e.kit, { gain: 0.75 }); if (k) k.noteOn(e.n, e.v, t); return; }
         if (e.part === "crowd") { // many people: three voices a little out of tune and time
           [["voice_aah", 0, 0.5], ["voice_m", 0.1, 0.35], ["voice_aah", -0.12, 0.35], ["voice_f", 0.06, 0.22]].forEach(([nm, tu, g], i) => { const v = this.voice(nm, { gain: g, tune: tu }); if (!v) return; const tt = t + i * 0.012, n = nm === "voice_m" && e.n > 62 ? e.n - 12 : e.n; v.noteOn(n, e.v, tt); v.noteOff(n, tt + e.d); });
@@ -597,10 +599,16 @@ const MUSICAUDIO = (() => {
       });
       this.t0 = t0; this.piece = piece; return t0;
     }
+    // Stopping keeps the instruments: they are made once and reused, so a match full of scores costs nothing extra.
     stop() {
-      const ctx = this.ctx, t = ctx.currentTime;
-      this.out.gain.cancelScheduledValues(t); this.out.gain.setValueAtTime(this.out.gain.value, t); this.out.gain.linearRampToValueAtTime(0, t + 0.15);
-      setTimeout(() => { this.inst.forEach(v => { try { v.allOff(); } catch (_) { } }); this.nodes.forEach(n => { try { n.stop(); } catch (_) { } }); this.nodes = []; this.inst.forEach(v => { try { v.dispose(); } catch (_) { } }); this.inst.clear(); this.out.gain.setValueAtTime(0.7, ctx.currentTime + 0.01); }, 180);
+      const ctx = this.ctx, t = ctx.currentTime, g = this.out.gain, q = t + 0.13;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.12);
+      this.inst.forEach(v => { try { v.flush ? v.flush(q) : v.allOff(q); } catch (_) { } });   // drops notes still to come, too
+      // a fresh reverb, so the old piece's tail does not ring on under the next one
+      const old = this.rev; setTimeout(() => { try { old.disconnect(); this.bus.disconnect(old); } catch (_) { } }, 130);
+      this.rev = ctx.createConvolver(); this.rev.buffer = old.buffer; this.rev.connect(this.wet); this.bus.connect(this.rev);
+      this.nodes.forEach(n => { try { n.stop(q); } catch (_) { } }); this.nodes = [];
+      g.setValueAtTime(0.7, q + 0.03); this.quietAt = q + 0.03;
       this.piece = null;
     }
   }
