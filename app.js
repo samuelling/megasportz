@@ -82,9 +82,9 @@
   function regen() {
     if (st.mode === "world") { const ll = GEO.unproj(st.pin.x, st.pin.y); st.ll = [+ll[0].toFixed(2), +ll[1].toFixed(2)]; st.place = GEO.recipeAt(st.ll[0], st.ll[1], cfg, st.year); st.S = generate(st.ll[0], st.ll[1], st.reroll, st.posT, cfg, st.ov, st.place.recipe, st.era); }
     else st.S = generate(+st.pin.x.toFixed(3), +st.pin.y.toFixed(3), st.reroll, st.posT, cfg, st.ov, null, st.era);
-    st.rb = buildRulebook(st.S); st.sim = null; st.caps = [];
+    st.rb = buildRulebook(st.S); st.sim = null; st.caps = []; st.mus = null; if (bandLive && bandLive.piece && st.panel !== "match") stopMusic();
     writeHash(); renderHere(); if (typeof poolUI === "function" && $("poollabel")) poolUI();
-    if (st.panel === "rules") renderRules(); if (st.panel === "kit") renderKit(); if (st.panel === "match") startMatch(); if (st.panel === "shop") renderShop();
+    if (st.panel === "rules") renderRules(); if (st.panel === "kit") renderKit(); if (st.panel === "match") startMatch(); if (st.panel === "shop") renderShop(); if (st.panel === "anthem") renderAnthem();
   }
   const donorName = d => d === "committee" ? "the committee" : d === "you" ? "you, in the workshop" : SPORT[d].name.toLowerCase();
   const donorCol = d => SPORT[d] ? FAMILIES[SPORT[d].fam].c : "#1c2a3a";
@@ -378,7 +378,7 @@
     raf = 0; if (st.panel !== "match" || !st.sim) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now; const m = st.sim;
     if (!st.paused) for (let i = 0; i < st.speed; i++) m.step(dt);
-    const V = m.V; mx.clearRect(0, 0, V.cw, V.h); stands(m); m.draw(mx);
+    const V = m.V; mx.clearRect(0, 0, V.cw, V.h); stands(m); m.draw(mx); matchSounds(m);
     if (m.over) { mx.fillStyle = "rgba(28,42,58,.78)"; mx.fillRect(0, 0, V.cw, 40); mx.fillStyle = "#f3ecdc"; mx.font = "800 20px 'Avenir Next Condensed','Arial Narrow',sans-serif"; mx.textAlign = "center"; mx.fillText(m.over.w < 0 ? "A DRAW" : (m.names[m.over.w] + " WIN").toUpperCase(), V.cw / 2, 27); }
     if (now - hudT > 150) { hudT = now; hud(); }
     raf = requestAnimationFrame(loop);
@@ -386,6 +386,13 @@
   $("pp").onclick = () => { st.paused = !st.paused; $("pp").textContent = st.paused ? "Play" : "Pause"; };
   $("spd").onclick = () => { st.speed = st.speed === 1 ? 2 : st.speed === 2 ? 4 : 1; $("spd").textContent = "Speed " + st.speed + "×"; };
   $("again").onclick = () => startMatch();
+  st.sound = false; let lastFlash = null, playedEnd = null;
+  $("snd").onclick = async () => { st.sound = !st.sound; $("snd").textContent = st.sound ? "Sound on" : "Sound off"; if (st.sound) { await getBand(); } else stopMusic(); };
+  function matchSounds(m) {
+    if (!st.sound || !bandLive) return;
+    if (m.flash && m.flash !== lastFlash) { lastFlash = m.flash; if (!m.over) { const mu = music(); bandLive.stop(); setTimeout(() => bandLive.play(mu.sting), 190); } }
+    if (m.over && playedEnd !== m) { playedEnd = m; const mu = music(); bandLive.stop(); setTimeout(() => { bandLive.play(m.over.w < 0 ? mu.sting : mu.piece); }, 400); }
+  }
   $("fs").onclick = () => { const el = $("stadium"); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); };
   document.addEventListener("fullscreenchange", () => { $("fs").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; setTimeout(sizeMatch, 60); });
 
@@ -439,6 +446,11 @@
 </ul>
 <p>This is the clearest test of arbitrariness on the page. The same named sport, a few decades apart, would land in different places on the map.</p>
 <p>Caveats specific to time: a sport's period rules are applied worldwide, so 1000 CE wrestling is one thing everywhere; arrival dates are rounded and many are estimates; folk games before codification are represented only where a dataset sport stands in for them (mob football, lacrosse, sepak raga), so most of the world's traditional games are missing, and pre-modern Africa, Australia and the Pacific in particular look emptier than they were.</p>
+<h3>The victory music</h3>
+<p>Step 5 gives each made-up sport the music a crowd would play when it is won. ${TRADS.length} traditions are written down the same way the sports are: eleven musical habits each (lead instrument, drums, meter, tempo, scale, harmony, shape, what the crowd does, hands and feet, noisemakers, words), with a place, a starting year and a reason tag. They run from Pindar's odes and the Roman triumph to sumo's tower drums, the zurkhaneh, Kırkpınar's davul and zurna, Naadam's praise singers, Bhutanese archery songs, kabaddi's one-breath cant, calypso at Lord's in 1950, Anfield's hymn, the Belgian "olé", the Brugge riff, the haka, samba drums, the bombo, vuvuzelas, college fight songs, the stadium organ and "Charge!", the goal horn, NFL Films brass, the TV theme, the stomp-stomp-clap, the synth anthem and the silence of Wimbledon.</p>
+<p>The music follows the pieces of the sport. Each donor sport passes on its own crowd's music (72% of its share) and the music of the town where it was born (28%), in proportion to how many of the sport's rules it gave. On the world map, the music of the place you tapped joins at 30%. Then each musical habit is spliced from one of those traditions by weighted draw, and a bandleader fixes what cannot be played: bagpipes force a drone, a bugle can only play its natural notes, a drum ends free time, vuvuzelas set the key to B-flat, and silence wins only if the sports that ask for it are the majority. The year slider applies too: before 1929 there is no stadium organ, before 1963 no terrace hymn, before 1985 no "olé".</p>
+<p>The band plays through the 16-bit sampler from The Mutt, so every tradition shares one sound and only its grammar differs; the crowd (roar, claps, stomps, shouts, applause) is synthesized. The tunes are generated: no real melody is copied, only each tradition's shape. Turn on Sound in the match to hear a sting at every score and the full piece at the end.</p>
+<p>Victory music sources: ${MSOURCES.map(s => `<a href="${s[1]}" target="_blank" rel="noopener">${esc(s[0])}</a>`).join("; ")}.</p>
 <h3>Caveats</h3>
 <p>The trait scores are one person's reading of each rulebook, simplified to a single value per trait; real sports are messier (rugby has a keeper of sorts, cricket has several ways of ending). Lines on the map mean “borrowed rules or equipment from,” on the historical record, not strict descent. Origin stories marked as stories are stories. The matches are cartoons that obey the generated rules, not simulations of how the sport would really be played.</p>
 <h3>Sources</h3>
@@ -446,9 +458,93 @@
   }
 
   // ---------- navigation ----------
+  // ---------- step 5: the anthem ----------
+  let bandLive = null, rollRaf = 0;
+  const music = () => st.mus || (st.mus = makeMusic(st.S, isW() && st.ll ? { ll: st.ll } : null));
+  async function getBand() { if (!bandLive) bandLive = await MUSICAUDIO.band(); if (bandLive.ctx.state === "suspended") await bandLive.ctx.resume(); return bandLive; }
+  function stopMusic() { if (bandLive) bandLive.stop(); cancelAnimationFrame(rollRaf); rollRaf = 0; drawRoll(); lyricAt(-1); }
+  async function playMusic(which) {
+    const mu = music(), b = await getBand(); b.stop(); await new Promise(r => setTimeout(r, 200));
+    const piece = which === "sting" ? mu.sting : mu.piece; b.play(piece); rollLoop(piece);
+  }
+  const PARTCOL = { lead: "#ffcf4a", crowd: "#9fd0e8", solo: "#ff8a6b", comp: "#7d8fa6", bass: "#5b6b80", drone: "#5b6b80", chant: "#e3a5ff", timp: "#c9b37e", drum: "#f3ecdc" };
+  function drawRoll(piece, now) {
+    const cv = $("rollc"); if (!cv) return; const mu = st.mus; piece = piece || (mu && mu.piece); if (!piece) return;
+    const w = cv.clientWidth, h = cv.clientHeight, d = window.devicePixelRatio || 1; if (cv.width !== w * d) { cv.width = w * d; cv.height = h * d; }
+    const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+    const T = piece.total, X = t => 6 + (t / T) * (w - 12);
+    const notes = piece.ev.filter(e => e.part !== "drum"); let lo = 127, hi = 0; notes.forEach(e => { lo = Math.min(lo, e.n); hi = Math.max(hi, e.n); }); if (hi < lo) { lo = 48; hi = 72; }
+    const Y = n => 8 + (1 - (n - lo) / Math.max(12, hi - lo)) * (h - 40);
+    (piece.sections || []).forEach(sx => { c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(X(sx.t), 0, 1, h); c.fillStyle = "#6d7b8c"; c.font = "700 10px sans-serif"; c.fillText(sx.name.toUpperCase(), X(sx.t) + 4, 11); });
+    notes.forEach(e => { c.fillStyle = PARTCOL[e.part] || "#ccc"; c.globalAlpha = now != null && e.t <= now && e.t + e.d >= now ? 1 : 0.62; c.fillRect(X(e.t), Y(e.n) - 2, Math.max(2, X(e.t + e.d) - X(e.t)), 4); });
+    c.globalAlpha = 1;
+    piece.ev.filter(e => e.part === "drum").forEach(e => { c.fillStyle = PARTCOL.drum; c.globalAlpha = 0.5; c.fillRect(X(e.t), h - 24 + (e.n % 5) * 3, 2, 3); });
+    piece.fx.forEach(f => { if (["clap", "stomp", "slap", "shout"].includes(f.kind)) { c.fillStyle = f.kind === "shout" ? "#e3a5ff" : "#ff8a6b"; c.globalAlpha = 0.7; c.fillRect(X(f.t), h - 9, 2, 6); } });
+    c.globalAlpha = 1;
+    if (!notes.length && !piece.ev.length) { c.fillStyle = "#9fb0c2"; c.font = "700 15px sans-serif"; c.textAlign = "center"; c.fillText("Silence. Then applause.", w / 2, h / 2); c.textAlign = "left"; }
+    if (now != null) { c.fillStyle = "#ff8a6b"; c.fillRect(X(now), 0, 2, h); }
+  }
+  function lyricAt(now) {
+    const mu = st.mus, el = $("lyric"); if (!mu || !el) return; const L = (bandLive && bandLive.piece) ? bandLive.piece.lyr : mu.piece.lyr;
+    if (!L.length) { el.innerHTML = "<span>(no words)</span>"; return; }
+    let i = 0; while (i + 1 < L.length && L[i + 1].t <= now) i++;
+    const a = Math.max(0, i - 3), seg = L.slice(a, a + 9);
+    el.innerHTML = seg.map((x, j) => `<span class="${now < 0 ? "" : a + j < i ? "done" : a + j === i && L[i].t <= now ? "on" : ""}">${esc(x.w)}</span>`).join(" ");
+  }
+  function rollLoop(piece) {
+    cancelAnimationFrame(rollRaf);
+    const f = () => { const b = bandLive; if (!b || b.piece !== piece) { rollRaf = 0; return; } const now = b.ctx.currentTime - b.t0; if (st.panel === "anthem") { drawRoll(piece, now); lyricAt(now); } if (now > piece.total) { rollRaf = 0; drawRoll(piece); return; } rollRaf = requestAnimationFrame(f); };
+    rollRaf = requestAnimationFrame(f);
+  }
+  function drawMusicMap() {
+    const cv = $("mmap"), mu = music(), w = cv.clientWidth;
+    // fit the view to the places involved, so a cluster of traditions in one region spreads out
+    const pts = []; mu.mix.forEach(m => { if (m.t.ll) pts.push(m.t.ll); m.via.forEach(v => v.id && pts.push(ORIGIN[v.id])); }); if (isW() && st.ll) pts.push(st.ll);
+    // work in the land drawing's units: x across the world 0..1, y = projected y / aspect
+    const A = GEO.ASPECT, U = ll => { const q = GEO.proj(ll[0], ll[1]); return [q[0], q[1] / A]; };
+    let x0 = 1, x1 = 0, y0 = 9, y1 = -9; pts.forEach(ll => { const q = U(ll); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+    const h = Math.round(Math.min(w * 0.62, Math.max(w * 0.36, w / A * 0.75)));
+    const span = Math.min(1, Math.max(0.18, (x1 - x0) * 1.35, (y1 - y0) * 1.35 * w / h)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, d = window.devicePixelRatio || 1;
+    cv.style.height = h + "px"; cv.width = w * d; cv.height = h * d;
+    const kx = w / span, sx = w / 2 - cx * kx, sy = h / 2 - cy * kx;
+    const P = ll => { const q = U(ll); return [sx + q[0] * kx, sy + q[1] * kx]; };
+    const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); if (!landPath) landPath = GEO.landPath();
+    c.fillStyle = "#d9e6ec"; c.fillRect(0, 0, w, h); c.save(); c.translate(sx, sy); c.scale(kx / 1000, kx / 1000); c.fillStyle = "#f6f0df"; c.fill(landPath, "evenodd"); c.strokeStyle = "rgba(28,42,58,.35)"; c.lineWidth = 0.6 * 1000 / kx; c.stroke(landPath); c.restore();
+    mu.mix.forEach(m => m.via.forEach(v => { if (!m.t.ll) return; const a = v.id ? P(ORIGIN[v.id]) : st.ll ? P(st.ll) : null; if (!a) return; const b = P(m.t.ll); c.strokeStyle = v.why === "here" ? "rgba(210,69,46,.7)" : "rgba(28,42,58,.45)"; c.setLineDash([3, 3]); c.lineWidth = 1; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); }));
+    const donors = {}; mu.mix.forEach(m => m.via.forEach(v => v.id && (donors[v.id] = 1)));
+    const labels = [], place = (txt, x, y, r, font, col, bg) => {
+      c.font = font; const tw = c.measureText(txt).width, th = 12;
+      const cand = [[x + r + 3, y + 4], [x - r - 3 - tw, y + 4], [x - tw / 2, y - r - 4], [x - tw / 2, y + r + 12], [x + r + 3, y + 16], [x + r + 3, y - 8], [x - r - 3 - tw, y - 8], [x - r - 3 - tw, y + 16]];
+      for (const [lx, ly] of cand) { const box = [lx - 2, ly - th, lx + tw + 2, ly + 3]; if (box[0] < 0 || box[2] > w || box[1] < 0 || box[3] > h) continue; if (labels.some(o => !(box[2] < o[0] || box[0] > o[2] || box[3] < o[1] || box[1] > o[3]))) continue; labels.push(box); c.lineWidth = 3; c.strokeStyle = bg; c.strokeText(txt, lx, ly); c.fillStyle = col; c.fillText(txt, lx, ly); return; }
+    };
+    const used = {}; for (const k in mu.M.G) used[mu.M.G[k].from] = (used[mu.M.G[k].from] || 0) + 1;
+    const dots = mu.mix.filter(m => m.t.ll).map(m => ({ m, p: P(m.t.ll), r: 4 + Math.sqrt(m.w) * 14, u: used[m.t.id] }));
+    Object.keys(donors).forEach(id => { const p = P(ORIGIN[id]); c.fillStyle = "#8a857a"; c.beginPath(); c.arc(p[0], p[1], 3, 0, 7); c.fill(); });
+    if (isW() && st.ll) { const p = P(st.ll); c.strokeStyle = "#d2452e"; c.lineWidth = 2; c.beginPath(); c.arc(p[0], p[1], 7, 0, 7); c.stroke(); }
+    dots.forEach(o => { c.fillStyle = o.u ? "#d2452e" : "rgba(28,42,58,.55)"; c.globalAlpha = o.u ? 0.9 : 0.6; c.beginPath(); c.arc(o.p[0], o.p[1], o.r, 0, 7); c.fill(); c.globalAlpha = 1; c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.stroke(); });
+    dots.sort((a, b) => b.m.w - a.m.w).forEach(o => place(o.m.t.name + (o.u ? " ×" + o.u : ""), o.p[0], o.p[1], o.r, "700 11px 'Avenir Next Condensed','Arial Narrow',sans-serif", "#1c2a3a", "#f6f0df"));
+    Object.keys(donors).forEach(id => { const p = P(ORIGIN[id]); place(SPORT[id].name.toLowerCase(), p[0], p[1], 3, "italic 10px sans-serif", "#6b665c", "#f6f0df"); });
+  }
+  function renderAnthem() {
+    const mu = music(), G = mu.M.G, p = mu.piece, Y = st.S.year != null ? st.S.year : NOW;
+    const v = k => k === "tempo" ? p.bpm + " beats a minute" : MGENE[k].opts[G[k].v];
+    const meterTxt = { two: "2/4", four: "4/4", three: "3/4", six: "6/8", nine: "9/8", free: "free time" }[G.meter.v];
+    $("anthem").innerHTML = `<div class="ttl">${esc(mu.title)}</div>
+      <div class="meta">${G.form.v === "hush" ? "no music" : esc(mu.key) + " " + esc(MGENE.scale.opts[G.scale.v]) + " · " + meterTxt + " · " + p.bpm + " bpm · " + esc(MGENE.lead.opts[G.lead.v]) + (G.drum.v !== "none" ? ", " + esc(MGENE.drum.opts[G.drum.v]) : "")} · ${Math.round(p.total)} s${Y !== NOW ? " · as it might have sounded in " + esc(yearText(Y)) : ""}</div>
+      <div class="play"><button class="main" id="mplay">▶ Play the victory music</button><button id="msting">▶ Score sting</button><button id="mstop">■ Stop</button></div>
+      ${mu.M.fixes.length ? `<div class="fixes"><b>The bandleader's changes.</b> ${mu.M.fixes.map(f => esc(f.why)).join(" ")}</div>` : ""}`;
+    $("mplay").onclick = () => playMusic("piece"); $("msting").onclick = () => playMusic("sting"); $("mstop").onclick = stopMusic;
+    const nm = id => id === "band" ? "the bandleader" : TRAD[id] ? TRAD[id].name : id;
+    const tagN = t => TAGS[t] ? TAGS[t].n : t;
+    $("mledger").innerHTML = `<table class="mtab">${MGENES.map(g => { const x = G[g.k], t = TRAD[x.from]; return `<tr><td>${esc(g.label)}</td><td><b>${esc(v(g.k))}</b><div class="from">from ${esc(nm(x.from))}${t && t.ll ? ", " + esc(t.place) : ""}${x.was ? " (was " + esc(MGENE[g.k].opts[x.was] || x.was) + ")" : ""}${t ? " · " + esc(tagN(t.tag)) : ""}</div></td></tr>`; }).join("")}</table>
+      <h3>The traditions in the mix</h3><div class="trads">${mu.mix.map(m => { const via = m.via.map(x => x.why === "here" ? "the crowd where you tapped" : x.why === "home" ? "the home town of " + SPORT[x.id].name.toLowerCase() : SPORT[x.id].name.toLowerCase() + " crowds"); return `<div class="tr"><span class="w">${Math.round(m.w * 100)}%</span><b>${esc(m.t.name)}</b> · ${esc(m.t.place)} · since ${esc(yearText(m.t.from))}<br>${esc(m.t.note)}<div class="via">via ${esc([...new Set(via)].join(", "))}</div></div>`; }).join("")}</div>`;
+    drawMusicMap(); drawRoll(bandLive && bandLive.piece ? bandLive.piece : p); lyricAt(-1);
+  }
+  $("reroll3").onclick = () => { st.reroll++; regen(); };
+
   function show(p) {
     st.panel = p; document.querySelectorAll(".panel").forEach(e => e.classList.toggle("on", e.id === "p-" + p)); document.querySelectorAll("#steps button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
-    if (p === "map") drawMap(); if (p === "rules") renderRules(); if (p === "kit") renderKit(); if (p === "match") startMatch(); if (p === "shop") renderShop(); if (p === "notes") renderNotes();
+    if (p === "map") drawMap(); if (p === "rules") renderRules(); if (p === "kit") renderKit(); if (p === "match") startMatch(); if (p === "shop") renderShop(); if (p === "notes") renderNotes(); if (p === "anthem") renderAnthem();
     const on = document.querySelector("#steps button.on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
   document.querySelectorAll("#steps button").forEach(b => b.onclick = () => { show(b.dataset.p); });

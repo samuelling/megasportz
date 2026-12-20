@@ -6,6 +6,9 @@ Live at https://linglab.org/megasportz/
 
 - **Pooling window.** A second slider on Step 1 sets how far the blend reaches: from the single nearest sports, through a neighbourhood or a circle of land hundreds or thousands of km wide, out to the whole rules map or every bit of land on Earth.
 
+- **Anthem (step 5).** The victory music. 50 traditions, from Pindar's odes and sumo's tower drums to the stadium organ, the goal horn, NFL Films brass and Wimbledon's silence, each written as eleven musical habits with a place, a year and a reason. A sport inherits the music of the places its pieces came from; each habit is spliced from one tradition, a bandleader fixes what cannot be played, and the piece plays on The Mutt's 16-bit sampler (`audio/spc.js`) with a synthesized crowd. Turn on Sound in the match for a sting at every score and the piece at the end.
+- **The match** is drawn as the main event: full width, floodlit stands of fans in both colours, a scoreboard, and a full-screen button.
+
 ## How it works
 
 - **62 real sports**, each scored on **27 traits**: 19 of play (kind of game, object, how it is moved, carrying, offside, what the ground does, contact, scoring target, rhythm, clock, officials and so on) and 8 of kit.
@@ -29,6 +32,8 @@ The Workshop tab has the full controls: map weights, blend sharpness, and a hand
 | `gen.js` | Distances, map layout, blending, the committee, the rulebook writer |
 | `draw.js` | Projection, playing surfaces, figures in kit, objects |
 | `sim.js` | The match engine |
+| `music.js` | victory-music traditions, the splicer and bandleader, the composer, and the crowd synthesis |
+| `audio/spc.js`, `audio/spc/` | The Mutt's 16-bit sampler and its sample bank |
 | `app.js` | Map interaction, the four steps, workshop, notes |
 
 No build step and no dependencies. Open `index.html`.

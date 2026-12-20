@@ -19,6 +19,7 @@
   <button data-p="rules"><b>2</b> Rules</button>
   <button data-p="kit"><b>3</b> Kit</button>
   <button data-p="match"><b>4</b> Match</button>
+  <button data-p="anthem"><b>5</b> Anthem</button>
   <button data-p="shop" class="minor">Workshop</button>
   <button data-p="notes" class="minor">Notes</button>
 </nav>
@@ -77,11 +78,22 @@
       <button id="pp">Pause</button>
       <button id="spd">Speed 1×</button>
       <button id="again">New match</button>
+      <button id="snd">Sound off</button>
       <button id="fs">Full screen</button>
     </div>
   </div>
   <p class="fine" id="matchfine"></p>
   <div class="next two"><button class="ghost" data-go="map">Back to the map</button><button class="go" id="reroll2">Reroll this spot</button></div>
+</section>
+
+<section class="panel" id="p-anthem">
+  <p class="lede"><b>Step 5.</b> The victory music. Every place has its own: odes, hymns, drums, horns, chants and silences. This sport inherits the music of the places its pieces came from, one habit at a time, and a bandleader fixes what cannot be played.</p>
+  <div class="anthem" id="anthem"></div>
+  <div class="rollwrap"><canvas id="rollc"></canvas><div class="lyric" id="lyric"></div></div>
+  <h3>Where the music comes from</h3>
+  <canvas id="mmap"></canvas>
+  <div id="mledger"></div>
+  <div class="next two"><button class="ghost" data-go="match">Back to the match</button><button class="go" id="reroll3">Reroll this spot</button></div>
 </section>
 
 <section class="panel" id="p-shop">
@@ -111,6 +123,7 @@
 <script src="geo.js"></script>
 <script src="draw.js"></script>
 <script src="sim.js"></script>
+<script src="music.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
