@@ -1,0 +1,242 @@
+// MEGAsportz app: the map, the four steps, the workshop.
+"use strict";
+(function () {
+  const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const FORMCOL = { inv: "#2f7d4f", net: "#7b5ea7", wall: "#a06bb0", str: "#8a5a2b", tgt: "#2f6f9f", cmb: "#c23b2e", race: "#5b6b7a", jdg: "#c0568f" };
+  const FORMNAME = { inv: "Invasion", net: "Net", wall: "Wall", str: "Striking", tgt: "Target", cmb: "Combat", race: "Race", jdg: "Judged" };
+  const cfg = Object.assign({}, MAPCFG);
+  const st = { pos: null, pin: { x: 0.42, y: 0.36 }, reroll: 0, ov: {}, S: null, rb: null, sim: null, panel: "map", zoom: 1, vx: 0.5, vy: 0.5, picked: null, speed: 1, paused: false, caps: [] };
+  let regionCv = null;
+
+  // ---------- state in the address bar ----------
+  function readHash() { const m = location.hash.match(/p=([\d.]+),([\d.]+),(\d+)/); if (m) { st.pin.x = Math.min(1, +m[1]); st.pin.y = Math.min(1, +m[2]); st.reroll = +m[3]; } }
+  function writeHash() { history.replaceState(null, "", "#p=" + st.pin.x.toFixed(3) + "," + st.pin.y.toFixed(3) + "," + st.reroll); }
+
+  function relayout() { st.pos = layoutMap(cfg); regionCv = null; }
+  function regen() {
+    st.S = generate(+st.pin.x.toFixed(3), +st.pin.y.toFixed(3), st.reroll, st.pos, cfg, st.ov);
+    st.rb = buildRulebook(st.S); st.sim = null; st.caps = [];
+    writeHash(); renderHere();
+    if (st.panel === "rules") renderRules(); if (st.panel === "kit") renderKit(); if (st.panel === "match") startMatch(); if (st.panel === "shop") renderShop();
+  }
+  const donorName = d => d === "committee" ? "the committee" : d === "you" ? "you, in the workshop" : SPORT[d].name.toLowerCase();
+  const donorCol = d => SPORT[d] ? FAMILIES[SPORT[d].fam].c : "#1c2a3a";
+  const chip = (id, extra) => `<span class="chip"><i style="background:${donorCol(id)}"></i>${esc(SPORT[id] ? SPORT[id].name : donorName(id))}${extra ? " " + extra : ""}</span>`;
+
+  // ---------- step 1: the map ----------
+  const map = $("map"), mc = map.getContext("2d");
+  function mapSize() { const w = map.clientWidth, h = Math.round(Math.min(w * 1.06, window.innerHeight * 0.62)), d = window.devicePixelRatio || 1; map.style.height = h + "px"; map.width = w * d; map.height = h * d; mc.setTransform(d, 0, 0, d, 0, 0); return [w, h]; }
+  const toS = (x, y, w, h) => [w / 2 + (x - st.vx) * w * st.zoom, h / 2 + (y - st.vy) * h * st.zoom];
+  const toW = (sx, sy, w, h) => [st.vx + (sx - w / 2) / (w * st.zoom), st.vy + (sy - h / 2) / (h * st.zoom)];
+  function buildRegions() {
+    const N = 56, cv = document.createElement("canvas"); cv.width = cv.height = N; const c = cv.getContext("2d"), im = c.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const v = formVotes(blendAt((i + 0.5) / N, (j + 0.5) / N, st.pos, cfg)); let bf = null, bv = 0; for (const f in v) if (v[f] > bv) { bv = v[f]; bf = f; }
+      const col = FORMCOL[bf], o = (j * N + i) * 4; im.data[o] = parseInt(col.slice(1, 3), 16); im.data[o + 1] = parseInt(col.slice(3, 5), 16); im.data[o + 2] = parseInt(col.slice(5, 7), 16); im.data[o + 3] = 26 + 46 * Math.max(0, (bv - 0.4) / 0.6);
+    }
+    c.putImageData(im, 0, 0); regionCv = cv;
+  }
+  function drawMap() {
+    const [w, h] = mapSize(); mc.clearRect(0, 0, w, h);
+    const z = st.zoom, P = id => toS(st.pos[id][0], st.pos[id][1], w, h);
+    if ($("tRegions").checked) {
+      if (!regionCv) buildRegions();
+      const a = toS(0, 0, w, h), b = toS(1, 1, w, h); mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = "high"; mc.drawImage(regionCv, a[0], a[1], b[0] - a[0], b[1] - a[1]);
+      // region names at the centre of each family of forms
+      const cen = {}; SPORTS.forEach(s => { const f = s.g.form, c = cen[f] || (cen[f] = [0, 0, 0]); c[0] += st.pos[s.id][0]; c[1] += st.pos[s.id][1]; c[2]++; });
+      const c2 = {}; SPORTS.forEach(s => { const f = s.g.form, m = cen[f], q = st.pos[s.id]; if (Math.hypot(q[0] - m[0] / m[2], q[1] - m[1] / m[2]) < 0.22) { const c = c2[f] || (c2[f] = [0, 0, 0]); c[0] += q[0]; c[1] += q[1]; c[2]++; } }); for (const f in c2) cen[f] = c2[f];
+      mc.textAlign = "center"; mc.font = "800 " + Math.round(15 * Math.sqrt(z)) + "px 'Avenir Next Condensed','Arial Narrow',sans-serif";
+      for (const f in cen) { const p = toS(cen[f][0] / cen[f][2], cen[f][1] / cen[f][2], w, h); mc.fillStyle = FORMCOL[f] + "66"; mc.fillText(FORMNAME[f].toUpperCase().split("").join("\u200a"), p[0], p[1] + 5); }
+    }
+    if ($("tLines").checked) {
+      SPORTS.forEach(s => s.parents.forEach(pid => {
+        const a = P(pid), b = P(s.id), mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.12, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.12;
+        mc.strokeStyle = FAMILIES[s.fam].c + "aa"; mc.lineWidth = 1.4; mc.beginPath(); mc.moveTo(a[0], a[1]); mc.quadraticCurveTo(mx, my, b[0], b[1]); mc.stroke();
+        const ang = Math.atan2(b[1] - my, b[0] - mx), r = 5 + SPORT[s.id].pop * 1.5; mc.fillStyle = FAMILIES[s.fam].c; mc.beginPath(); mc.moveTo(b[0] - Math.cos(ang) * r, b[1] - Math.sin(ang) * r); mc.lineTo(b[0] - Math.cos(ang - 0.4) * (r + 7), b[1] - Math.sin(ang - 0.4) * (r + 7)); mc.lineTo(b[0] - Math.cos(ang + 0.4) * (r + 7), b[1] - Math.sin(ang + 0.4) * (r + 7)); mc.closePath(); mc.fill();
+      }));
+    }
+    // the blend: lines from the pin to its donors
+    const pin = toS(st.pin.x, st.pin.y, w, h), rec = st.S ? st.S.recipe : [];
+    rec.forEach(t => { const p = P(t.id); mc.strokeStyle = "rgba(28,42,58,.8)"; mc.lineWidth = 1 + t.w * 7; mc.setLineDash([2, 4]); mc.beginPath(); mc.moveTo(pin[0], pin[1]); mc.lineTo(p[0], p[1]); mc.stroke(); mc.setLineDash([]); });
+    const inRec = {}; rec.forEach(t => inRec[t.id] = t.w);
+    // dots
+    const order = SPORTS.slice().sort((a, b) => a.pop - b.pop), boxes = [], rOf = s => (3 + s.pop * 1.5) * Math.sqrt(z);
+    order.forEach(s => { const p = P(s.id), r = rOf(s); mc.fillStyle = FAMILIES[s.fam].c; mc.strokeStyle = "#1c2a3a"; mc.lineWidth = inRec[s.id] ? 3 : 1.3; mc.beginPath(); mc.arc(p[0], p[1], r, 0, 7); mc.fill(); mc.stroke(); if (st.picked === s.id) { mc.strokeStyle = "#d2452e"; mc.lineWidth = 2.5; mc.beginPath(); mc.arc(p[0], p[1], r + 4, 0, 7); mc.stroke(); } });
+    // names, most popular first, skipping any that would collide
+    const all = $("tAll").checked, fs = 11.5 + (z > 1 ? 1 : 0);
+    const lab = SPORTS.slice().sort((a, b) => (inRec[b.id] ? 9 : 0) + b.pop - ((inRec[a.id] ? 9 : 0) + a.pop));
+    lab.forEach(s => {
+      const p = P(s.id), r = rOf(s), strong = inRec[s.id] || st.picked === s.id; mc.font = (strong ? "800 " : "600 ") + fs + "px 'Avenir Next Condensed','Arial Narrow',sans-serif";
+      const tw = mc.measureText(s.name).width; let x = p[0] + r + 3, right = true; if (x + tw > w - 4) { x = p[0] - r - 3 - tw; right = false; }
+      const bx = [x - 2, p[1] - fs * 0.62, x + tw + 2, p[1] + fs * 0.5];
+      if (!strong && !all) { if (boxes.some(b => bx[0] < b[2] && bx[2] > b[0] && bx[1] < b[3] && bx[3] > b[1])) return; }
+      boxes.push(bx); mc.textAlign = "left";
+      if (strong) { mc.fillStyle = "rgba(251,247,234,.92)"; mc.fillRect(bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]); }
+      else { mc.strokeStyle = "rgba(251,247,234,.9)"; mc.lineWidth = 3; mc.strokeText(s.name, x, p[1] + fs * 0.33); }
+      mc.fillStyle = "#1c2a3a"; mc.fillText(s.name, x, p[1] + fs * 0.33);
+    });
+    // the pin
+    mc.strokeStyle = "#1c2a3a"; mc.lineWidth = 3; mc.beginPath(); mc.arc(pin[0], pin[1], 11, 0, 7); mc.stroke(); mc.strokeStyle = "#d2452e"; mc.lineWidth = 2; mc.beginPath(); mc.arc(pin[0], pin[1], 11, 0, 7); mc.moveTo(pin[0] - 17, pin[1]); mc.lineTo(pin[0] - 5, pin[1]); mc.moveTo(pin[0] + 5, pin[1]); mc.lineTo(pin[0] + 17, pin[1]); mc.moveTo(pin[0], pin[1] - 17); mc.lineTo(pin[0], pin[1] - 5); mc.moveTo(pin[0], pin[1] + 5); mc.lineTo(pin[0], pin[1] + 17); mc.stroke();
+    mc.fillStyle = "#d2452e"; mc.beginPath(); mc.arc(pin[0], pin[1], 2.5, 0, 7); mc.fill();
+  }
+  function renderHere() {
+    const S = st.S, f = S.genes.form.v, pure = S.recipe.length === 1 || S.recipe[0].w > 0.9;
+    $("here").innerHTML = `<div class="kind">${pure ? "You are standing on a real sport" : "A sport nobody plays"} · ${esc(GENE.form.opts[f][0])} game</div><div class="nm">${esc(S.name)}</div>
+      <div class="bar">${S.recipe.map(t => `<span style="width:${t.w * 100}%;background:${donorCol(t.id)}"></span>`).join("")}</div>
+      <div class="chips">${S.recipe.map(t => chip(t.id, Math.round(t.w * 100) + "%")).join("")}</div>`;
+    const c = $("sportcard"), s = st.picked && SPORT[st.picked];
+    if (s) { c.hidden = false; c.innerHTML = `<b class="t">${esc(s.name)}</b> <span class="meta">${esc(s.yl)} · ${esc(s.place)} · ${esc(FAMILIES[s.fam].n)}</span><br>${esc(s.note)}${s.parents.length ? `<div class="chips">Borrowed from ${s.parents.map(p => chip(p)).join("")}</div>` : ""}`; } else c.hidden = true;
+  }
+  let dragging = false;
+  function pinFrom(e, tap) {
+    const r = map.getBoundingClientRect(), w = r.width, h = r.height, [x, y] = toW(e.clientX - r.left, e.clientY - r.top, w, h);
+    st.pin.x = Math.max(0, Math.min(1, x)); st.pin.y = Math.max(0, Math.min(1, y));
+    if (tap) { st.picked = null; let bd = 16; SPORTS.forEach(s => { const p = toS(st.pos[s.id][0], st.pos[s.id][1], w, h), d = Math.hypot(p[0] - (e.clientX - r.left), p[1] - (e.clientY - r.top)); if (d < bd) { bd = d; st.picked = s.id; } }); if (st.picked) { st.pin.x = st.pos[st.picked][0]; st.pin.y = st.pos[st.picked][1]; } }
+    st.reroll = 0; regen(); drawMap();
+  }
+  map.addEventListener("pointerdown", e => { dragging = true; map.setPointerCapture(e.pointerId); pinFrom(e, true); });
+  map.addEventListener("pointermove", e => { if (dragging) { st.picked = null; pinFrom(e, false); } });
+  const endDrag = () => { if (!dragging) return; dragging = false; if (st.zoom > 1) { st.vx = clampV(st.pin.x); st.vy = clampV(st.pin.y); drawMap(); } };
+  map.addEventListener("pointerup", endDrag); map.addEventListener("pointercancel", endDrag);
+  const clampV = v => { const half = 0.5 / st.zoom; return Math.max(half, Math.min(1 - half, v)); };
+  $("zin").onclick = () => { st.zoom = Math.min(3, st.zoom + 0.75); st.vx = clampV(st.pin.x); st.vy = clampV(st.pin.y); drawMap(); };
+  $("zout").onclick = () => { st.zoom = Math.max(1, st.zoom - 0.75); st.vx = clampV(st.pin.x); st.vy = clampV(st.pin.y); drawMap(); };
+  ["tLines", "tRegions", "tAll"].forEach(id => $(id).onchange = drawMap);
+
+  // ---------- step 2: the rulebook ----------
+  function ruleSrc(k) {
+    const G = st.S.genes[k], gd = GENE[k], opt = gd.num ? null : gd.opts[G.v], tag = opt ? TAGS[opt[1]] : null;
+    const who = G.donor === "committee" ? "amended by the committee" : G.donor === "you" ? "spliced in by you" : (G.blend ? "an average; nearest is " : "from ") + esc(SPORT[G.donor].name.toLowerCase());
+    return `<div class="src"><i style="width:9px;height:9px;border-radius:50%;background:${donorCol(G.donor)};display:inline-block;border:1px solid #1c2a3a"></i>${who}${tag ? `<span class="tagp" style="background:${tag.c}">${tag.n}</span>` : ""}</div>` + (opt && opt[2] ? `<details class="why"><summary>Why this rule exists</summary><p>${esc(opt[2])}</p></details>` : "");
+  }
+  function renderRules() {
+    const S = st.S, rb = st.rb, f = S.genes.form.v;
+    let h = `<div class="rb-sub">Step 2 · the laws of</div><div class="rb-name">${esc(S.name)}</div><div class="chips">${S.recipe.map(t => chip(t.id, Math.round(t.w * 100) + "%")).join("")}</div>`;
+    h += `<div class="goal"><div class="l">The object of the game</div><p>${esc(rb.goal)}</p></div><p class="eff">${esc(rb.eff)}</p>`;
+    h += `<div style="margin-top:8px"><b style="font:800 13px var(--disp);letter-spacing:.08em;text-transform:uppercase">${esc(GENE.form.opts[f][0])} game</b>${ruleSrc("form")}</div>`;
+    rb.secs.forEach(s => { if (!s.rules.length) return; h += `<h3>${esc(s.title)}</h3><ol class="rules">` + s.rules.map(r => `<li id="rule-${r.k}"><span class="n">${r.n}</span><span class="tx">${esc(r.text)}</span>${ruleSrc(r.k)}</li>`).join("") + `</ol>`; });
+    if (S.patches.length) h += `<h3>Committee amendments</h3><p class="fine">Where the inherited rules could not physically work together, a committee changed one. Real sports are full of these.</p><ul class="amend">` + S.patches.map(p => `<li><b>${esc(GENE[p.k].label)}:</b> ${esc(p.why)}</li>`).join("") + `</ul>`;
+    // ledger
+    const tot = rb.total, keys = Object.keys(TAGS).filter(k => rb.ledger[k]);
+    h += `<h3>Why it is like this</h3><div class="ledger"><div class="bar">${keys.map(k => `<span style="width:${rb.ledger[k] / tot * 100}%;background:${TAGS[k].c}"></span>`).join("")}</div><div class="legend">${keys.map(k => `<span><i style="background:${TAGS[k].c}"></i>${TAGS[k].n} ${rb.ledger[k]}</span>`).join("")}</div></div>`;
+    const acc = (rb.ledger.A || 0) + (rb.ledger.C || 0) + (rb.ledger.M || 0);
+    h += `<p>Of the ${tot} choices that define this sport and its kit, ${acc} trace back to an accident, a custom or a commercial decision in one of its ancestors${rb.ledger.S ? ", " + rb.ledger.S + " to somebody getting hurt" : ""}, and ${rb.ledger.P || 0} were the practical choice at the time, though usually one of several that would have worked. Move the pin a little and most of them change, and the game still plays.</p>`;
+    if (rb.dormant.length) h += `<p class="dorm"><b>Recessive traits.</b> Inherited, but with nothing to act on in this kind of game: ${rb.dormant.map(k => esc(GENE[k].label.toLowerCase()) + " (" + esc(GENE[k].opts[S.genes[k].v][0].toLowerCase()) + ")").join("; ")}.</p>`;
+    $("rulebook").innerHTML = h;
+  }
+
+  // ---------- step 3: the kit ----------
+  function renderKit() {
+    const S = st.S, cv = $("kitc"), w = cv.clientWidth, h = Math.round(Math.min(360, w * 0.92)), d = window.devicePixelRatio || 1; cv.style.height = h + "px"; cv.width = w * d; cv.height = h * d; const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+    const g = k => S.genes[k].v, K = kitOf(S, "player"), O = kitOf(S, "official"), fh = h * (g("loco") === "horse" ? 0.42 : 0.66), base = h - 34;
+    c.fillStyle = SURF[g("surface")].a; c.fillRect(0, base - 6, w, h); c.fillStyle = "rgba(28,42,58,.25)"; c.fillRect(0, base - 6, w, 2);
+    const tool = ["stick", "racket", "bat", "blade", "bow"].includes(g("tool")) && (g("object") !== "none" || g("form") === "cmb") ? g("tool") : null, dry = g("loco") === "swim";
+    const xs = [w * 0.2, w * 0.52, w * 0.83];
+    [[S.look.home, S.look.pat[0], 7, "Home"], [S.look.away, S.look.pat[1], 11, "Away"]].forEach((t, i) => {
+      drawShadow(c, xs[i], base, fh * 0.24);
+      drawFigure(c, xs[i], base, fh, K, { c1: t[0][0], c2: t[0][1], pat: t[1], skin: S.look.skin[i * 2], num: t[2], tool, pose: "stand", face: i ? -1 : 1, dry, toolAng: 0.5 });
+      c.fillStyle = "#1c2a3a"; c.font = "800 13px 'Avenir Next Condensed','Arial Narrow',sans-serif"; c.textAlign = "center"; c.fillText(t[3].toUpperCase(), xs[i], 20);
+    });
+    drawShadow(c, xs[2], base, fh * 0.2);
+    drawFigure(c, xs[2], base, (g("loco") === "horse" ? h * 0.5 : fh) * 0.94, O, { c1: O.c1, c2: O.c2, pat: O.pat, skin: S.look.skin[3], pose: "stand", face: -1, dry: true });
+    c.fillStyle = "#1c2a3a"; c.font = "800 13px 'Avenir Next Condensed','Arial Narrow',sans-serif"; c.textAlign = "center"; c.fillText(g("officials") === "self" ? "OFFICIAL, IF ANY" : "OFFICIAL", xs[2], 20);
+    if (g("object") !== "none") { const r = Math.max(6, OBJ_R[g("object")] * fh * 0.05); drawShadow(c, w * 0.36, base, r); drawObject(c, w * 0.36, base - r * 0.7, r, g("object"), 0.6); }
+    let html = "";
+    GENES.filter(G => G.group === "kit").forEach(G => { const o = G.opts[g(G.k)]; html += `<div class="kitrow"><div class="k">${esc(G.label)}</div><div class="v">${esc(o[0])}${ruleSrc(G.k)}</div></div>`; });
+    if (g("object") !== "none") { const o = GENE.object.opts[g("object")], t = GENE.tool.opts[g("tool")]; html += `<div class="kitrow"><div class="k">Object</div><div class="v">${esc(o[0])}${ruleSrc("object")}</div></div><div class="kitrow"><div class="k">Moved with</div><div class="v">${esc(t[0])}${ruleSrc("tool")}</div></div>`; }
+    if (dry) html += `<p class="fine">Shown out of the water so the kit is visible. In the match, only heads and shoulders show.</p>`;
+    $("kitlist").innerHTML = html;
+  }
+
+  // ---------- step 4: the match ----------
+  const mcv = $("matchc"), mx = mcv.getContext("2d"); let raf = 0, last = 0;
+  function sizeMatch() { const sim = st.sim; if (!sim) return; const w = mcv.clientWidth, d = window.devicePixelRatio || 1, V = sim.layout(w, Math.max(320, Math.min(window.innerHeight * 0.68, 640))); mcv.style.height = V.h + "px"; mcv.width = w * d; mcv.height = V.h * d; mx.setTransform(d, 0, 0, d, 0, 0); }
+  function startMatch() {
+    const S = st.S; st.caps = []; st.sim = new Sim(S);
+    st.sim.onSay = (text, k) => { st.caps.unshift({ text, k }); st.caps.length = Math.min(st.caps.length, 4); renderCaps(); };
+    sizeMatch(); renderCaps();
+    const n = S.genes.team.v, shown = st.sim.nShow, f = S.genes.form.v;
+    $("matchfine").textContent = (n > shown && !["race", "jdg", "cmb", "tgt"].includes(f) ? "Showing " + shown + " a side of the " + n + " so you can see what is going on. " : "") + "Every line under the pitch names the rule that just did something.";
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
+  function renderCaps() {
+    const rb = st.rb, num = {}; rb.secs.forEach(s => s.rules.forEach(r => num[r.k] = r.n));
+    const c = st.caps;
+    if (!c.length) { $("capbox").innerHTML = `<div class="now">${esc(rb.goal)}</div><div class="rule">The object of the game</div>`; return; }
+    const tagOf = k => k && st.S.genes[k] ? (num[k] ? "Rule " + num[k] + " · " : "") + esc(GENE[k].label) + (SPORT[st.S.genes[k].donor] ? " · from " + esc(SPORT[st.S.genes[k].donor].name.toLowerCase()) : "") : "";
+    $("capbox").innerHTML = `<div class="now">${esc(c[0].text)}</div><div class="rule">${tagOf(c[0].k)}</div>` + c.slice(1, 3).map(o => `<div class="old">${esc(o.text)}</div>`).join("");
+  }
+  function hud() {
+    const m = st.sim, c = m.cols, fmt = v => Number.isInteger(v) ? v : v.toFixed(1);
+    $("hud").innerHTML = `<div class="tm"><span class="sw" style="background:${c[0][0]}"></span>${esc(m.names[0])}</div><div><div class="sc">${fmt(m.score[0])} – ${fmt(m.score[1])}</div><div class="ck">${esc(m.over ? "final" : m.clockTxt || "")}</div></div><div class="tm">${esc(m.names[1])}<span class="sw" style="background:${c[1][0]}"></span></div>`;
+  }
+  let hudT = 0;
+  function loop(now) {
+    raf = 0; if (st.panel !== "match" || !st.sim) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; const m = st.sim;
+    if (!st.paused) for (let i = 0; i < st.speed; i++) m.step(dt);
+    const V = m.V; mx.clearRect(0, 0, V.cw, V.h); m.draw(mx);
+    if (m.over) { mx.fillStyle = "rgba(28,42,58,.78)"; mx.fillRect(0, 0, V.cw, 40); mx.fillStyle = "#f3ecdc"; mx.font = "800 20px 'Avenir Next Condensed','Arial Narrow',sans-serif"; mx.textAlign = "center"; mx.fillText(m.over.w < 0 ? "A DRAW" : (m.names[m.over.w] + " WIN").toUpperCase(), V.cw / 2, 27); }
+    if (now - hudT > 150) { hudT = now; hud(); }
+    raf = requestAnimationFrame(loop);
+  }
+  $("pp").onclick = () => { st.paused = !st.paused; $("pp").textContent = st.paused ? "Play" : "Pause"; };
+  $("spd").onclick = () => { st.speed = st.speed === 1 ? 2 : st.speed === 2 ? 4 : 1; $("spd").textContent = "Speed " + st.speed + "×"; };
+  $("again").onclick = () => startMatch();
+
+  // ---------- workshop ----------
+  const SL = [["kit", "Kit counts toward likeness", 0, 3, 0.1, "At zero the map ignores clothing entirely and sorts by rules alone."], ["lineage", "Ancestry pulls relatives together", 0, 1.5, 0.05, "At zero, a parent and child sit together only if their rules still match."], ["pull", "Pull of popular sports", 0, 2, 0.1, "How much harder a globally popular sport tugs on a blend than an obscure one."], ["sharp", "Sharpness of the blend", 0.6, 3, 0.1, "High: mostly the nearest sport. Low: an even stew of the neighbourhood."], ["k", "Neighbours in the mix", 2, 8, 1, "How many nearby sports may contribute."]];
+  function renderShop() {
+    if (!$("sliders").children.length) {
+      $("sliders").innerHTML = SL.map(s => `<label>${s[1]} <output id="o-${s[0]}">${cfg[s[0]]}</output><input type="range" id="s-${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${cfg[s[0]]}"><small>${s[5]}</small></label>`).join("");
+      SL.forEach(s => $("s-" + s[0]).oninput = e => { cfg[s[0]] = +e.target.value; $("o-" + s[0]).textContent = cfg[s[0]]; if (s[0] === "kit" || s[0] === "lineage") relayout(); else regionCv = null; regen(); });
+    }
+    const S = st.S; let h = "", grp = "";
+    GENES.forEach(G => {
+      if (G.group !== grp) { grp = G.group; h += `<h4>${grp === "core" ? "How it plays" : "What they wear"}</h4>`; }
+      const set = st.ov[G.k] != null;
+      if (G.num) h += `<label class="${set ? "set" : ""}">${esc(G.label)}<input type="number" min="1" max="18" data-k="${G.k}" value="${S.genes[G.k].v}"></label>`;
+      else h += `<label class="${set ? "set" : ""}">${esc(G.label)}<select data-k="${G.k}"><option value="">Inherited: ${esc(G.opts[S.genes[G.k].v][0])}</option>${Object.keys(G.opts).map(o => `<option value="${o}" ${set && st.ov[G.k] === o ? "selected" : ""}>${esc(G.opts[o][0])}</option>`).join("")}</select></label>`;
+    });
+    $("splice").innerHTML = h;
+    $("splice").querySelectorAll("select,input").forEach(el => el.onchange = () => { const k = el.dataset.k; if (el.value === "") delete st.ov[k]; else st.ov[k] = el.value; regen(); });
+  }
+  $("clearov").onclick = () => { st.ov = {}; regen(); };
+
+  // ---------- notes ----------
+  function renderNotes() {
+    $("notes").innerHTML = `<h3>What this is</h3>
+<p>The philosopher Bernard Suits defined playing a game as “the voluntary attempt to overcome unnecessary obstacles.” A game has a goal you could reach easily (put the ball in the hole), rules that forbid the easy way (not with your hands, from 400 yards, with a stick), and players who accept those rules only because without them there would be no game. He called that acceptance the lusory attitude.</p>
+<p>If that is right, the rules of any sport are a list of obstacles that could have been otherwise. This page tests the idea. It takes 62 real sports, breaks each into the same 27 traits, and lets you recombine them.</p>
+<h3>How the map is made</h3>
+<p>Each sport is scored on 19 traits of play (what kind of game it is, what the object is, how it may be moved, whether you can run with it, what happens when it hits the ground, how you score, who decides) and 8 traits of kit. Two sports are close on the map when many traits match; the layout is multidimensional scaling of those distances, so only nearness means anything, not left or right. Physical education teachers sort games into four families by their central problem (invasion, net and wall, striking and fielding, target); those families show up here as continents without being told to.</p>
+<p>Put the pin down and the nearest sports are weighted by distance and by how widely they are played. The kind of game is decided by vote. Every other trait is inherited from one neighbour, drawn in proportion to its weight, which is why each rule in the rulebook names its donor. Where two inherited rules cannot coexist (skates on sand, a table for eleven a side) a committee amends one and says so.</p>
+<h3>What the research turned up</h3>
+<ul>
+<li><b>Most modern sports are recent and deliberate.</b> A burst of codification between about 1845 and 1900 produced baseball, soccer, both rugbys, Australian and American football, lawn tennis, badminton, ice hockey, basketball, volleyball and netball. Several were written by one person in one winter.</li>
+<li><b>They descend from each other.</b> Soccer and rugby are the two halves of a failed 1863 attempt at a single football. American football is rugby with the scrum removed. Basketball's inventor studied the existing games first; volleyball was built four years later from basketball, tennis and handball, nine miles away.</li>
+<li><b>The defining rules are often side effects.</b> Basketball's dribble grew out of a rule against running. The forward pass came from an injury crisis. Squash came from a queue. Butterfly came from a loophole in breaststroke.</li>
+<li><b>Kit is borrowed sideways.</b> Soccer's shin guard is a cut-down cricket pad. The baseball catcher's mask is a fencing mask. Hockey goalie pads are cricket pads. The referee's stripes exist because a quarterback threw one the ball.</li>
+<li><b>Very little is forced.</b> Each rule here is tagged by why it exists. Many are practical, but practical is not the same as necessary: there is nearly always another option that would also have worked, which is why the gaps on the map are playable. The rest is accident, taste, class and television.</li>
+</ul>
+<h3>Caveats</h3>
+<p>The trait scores are one person's reading of each rulebook, simplified to a single value per trait; real sports are messier (rugby has a keeper of sorts, cricket has several ways of ending). Lines on the map mean “borrowed rules or equipment from,” on the historical record, not strict descent. Origin stories marked as stories are stories. The matches are cartoons that obey the generated rules, not simulations of how the sport would really be played.</p>
+<h3>Sources</h3>
+<ul>${SOURCES.map(s => `<li class="src-l"><a href="${s[1]}" target="_blank" rel="noopener">${esc(s[0])}</a>. ${esc(s[2])}</li>`).join("")}</ul>`;
+  }
+
+  // ---------- navigation ----------
+  function show(p) {
+    st.panel = p; document.querySelectorAll(".panel").forEach(e => e.classList.toggle("on", e.id === "p-" + p)); document.querySelectorAll("#steps button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+    if (p === "map") drawMap(); if (p === "rules") renderRules(); if (p === "kit") renderKit(); if (p === "match") startMatch(); if (p === "shop") renderShop(); if (p === "notes") renderNotes();
+    const on = document.querySelector("#steps button.on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }
+  document.querySelectorAll("#steps button").forEach(b => b.onclick = () => { show(b.dataset.p); });
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { show(b.dataset.go); window.scrollTo({ top: document.getElementById("steps").offsetTop, behavior: "auto" }); });
+  const reroll = () => { st.reroll++; regen(); if (st.panel === "match") window.scrollTo({ top: document.getElementById("steps").offsetTop }); };
+  $("reroll").onclick = reroll; $("reroll2").onclick = reroll;
+  let rz = 0; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (st.panel === "map") drawMap(); if (st.panel === "kit") renderKit(); if (st.panel === "match") sizeMatch(); }, 120); });
+
+  readHash(); relayout(); regen(); drawMap();
+  window.MEGA = { st, show, regen, cfg };
+})();

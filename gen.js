@@ -1,0 +1,342 @@
+// MEGAsportz generator: lays the real sports out by similarity, blends the ones near a point,
+// patches the result until it is playable, and writes its rulebook.
+"use strict";
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+const MAPCFG = { core: 1, kit: 1, lineage: 0.25, pull: 0.6, sharp: 1.6, k: 5 };
+
+function sportDist(a, b, cfg) {
+  let num = 0, den = 0;
+  for (const G of GENES) {
+    const w = G.w * (G.group === "kit" ? cfg.kit : cfg.core);
+    if (!w) continue;
+    let d;
+    if (G.num) d = Math.min(1, Math.abs(Math.log(a.g[G.k]) - Math.log(b.g[G.k])) / Math.log(18));
+    else d = a.g[G.k] === b.g[G.k] ? 0 : 1;
+    num += w * d; den += w;
+  }
+  let d = den ? num / den : 0;
+  if (cfg.lineage) {
+    const rel = (a.parents.includes(b.id) || b.parents.includes(a.id)) ? 0 : (a.parents.some(p => b.parents.includes(p)) ? 0.5 : 1);
+    d = (d + cfg.lineage * rel) / (1 + cfg.lineage);
+  }
+  return d;
+}
+
+// Classical MDS, refined with SMACOF, then nudged so no two dots sit on top of each other.
+function layoutMap(cfg) {
+  const n = SPORTS.length, D = [];
+  for (let i = 0; i < n; i++) { D[i] = []; for (let j = 0; j < n; j++) D[i][j] = i === j ? 0 : sportDist(SPORTS[i], SPORTS[j], cfg); }
+  const D2 = D.map(r => r.map(v => v * v));
+  const rm = D2.map(r => r.reduce((a, b) => a + b, 0) / n), tm = rm.reduce((a, b) => a + b, 0) / n;
+  const B = D2.map((r, i) => r.map((v, j) => -0.5 * (v - rm[i] - rm[j] + tm)));
+  const vecs = [];
+  for (let c = 0; c < 2; c++) {
+    let v = Array.from({ length: n }, (_, i) => Math.sin(i * 12.9898 + c * 78.233));
+    let lam = 1;
+    for (let it = 0; it < 300; it++) {
+      const w = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) w[i] += B[i][j] * v[j];
+      for (const u of vecs) { let dot = 0; for (let i = 0; i < n; i++) dot += w[i] * u.v[i]; for (let i = 0; i < n; i++) w[i] -= dot * u.v[i]; }
+      lam = Math.hypot(...w) || 1; v = w.map(x => x / lam);
+    }
+    vecs.push({ v, lam });
+  }
+  let X = SPORTS.map((_, i) => [vecs[0].v[i] * Math.sqrt(vecs[0].lam), vecs[1].v[i] * Math.sqrt(vecs[1].lam)]);
+  for (let it = 0; it < 150; it++) {
+    const Y = X.map(() => [0, 0]);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) {
+      const dx = X[i][0] - X[j][0], dy = X[i][1] - X[j][1], d = Math.hypot(dx, dy) || 1e-9, r = D[i][j] / d;
+      Y[i][0] += r * dx; Y[i][1] += r * dy;
+    }
+    X = Y.map(p => [p[0] / n, p[1] / n]);
+  }
+  // orient: soccer to the left, sumo toward the bottom, so the map does not flip between sessions
+  const si = SPORTS.findIndex(s => s.id === "soccer"), ti = SPORTS.findIndex(s => s.id === "sumo");
+  const mx = X.reduce((a, p) => a + p[0], 0) / n, my = X.reduce((a, p) => a + p[1], 0) / n;
+  if (X[si][0] > mx) X.forEach(p => p[0] = -p[0]);
+  if (X[ti][1] < my) X.forEach(p => p[1] = -p[1]);
+  const norm = () => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    X.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    X = X.map(p => [0.07 + 0.86 * (p[0] - x0) / (x1 - x0), 0.07 + 0.86 * (p[1] - y0) / (y1 - y0)]);
+  };
+  norm();
+  for (let it = 0; it < 260; it++) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let dx = X[i][0] - X[j][0], dy = X[i][1] - X[j][1], d = Math.hypot(dx, dy);
+      const minD = 0.044 + 0.0035 * (SPORTS[i].pop + SPORTS[j].pop);
+      if (d < minD) {
+        if (d < 1e-6) { dx = Math.cos(i * 2.4 + j); dy = Math.sin(i * 2.4 + j); d = 1; }
+        const push = (minD - d) / 2 * 0.6;
+        X[i][0] += dx / d * push; X[i][1] += dy / d * push; X[j][0] -= dx / d * push; X[j][1] -= dy / d * push;
+      }
+    }
+  }
+  norm();
+  const pos = {}; SPORTS.forEach((s, i) => pos[s.id] = X[i]);
+  return pos;
+}
+
+function blendAt(px, py, pos, cfg) {
+  let arr = SPORTS.map(s => { const p = pos[s.id], d = Math.hypot(px - p[0], py - p[1]); return { id: s.id, w: Math.pow(s.pop, cfg.pull) / Math.pow(d * d + 0.0003, cfg.sharp) }; });
+  arr.sort((a, b) => b.w - a.w); arr = arr.slice(0, cfg.k);
+  let sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
+  arr = arr.filter(t => t.w >= 0.04); sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
+  return arr;
+}
+function formVotes(recipe) { const v = {}; recipe.forEach(t => { const f = SPORT[t.id].g.form; v[f] = (v[f] || 0) + t.w; }); return v; }
+
+const ON = { big: "ball", oval: "ball", hard: "ball", hollow: "ball", shut: "shuttle", puck: "puck", disc: "disc", stone: "stone", dart: "dart", none: "body" };
+// ordered round the colour wheel, so two picks several steps apart never look alike
+const PALETTE = [["#c8362b", "#f4efe2"], ["#d9622b", "#1c2a3a"], ["#8c1f3f", "#9fd0e8"], ["#e2a21f", "#1c2a3a"], ["#f4efe2", "#c8362b"], ["#3c4b2a", "#d9622b"], ["#1d7a4c", "#f2d24b"], ["#0f7d86", "#f4efe2"], ["#6fb3d9", "#1c2a3a"], ["#1f4e8c", "#f4efe2"], ["#5a3b8c", "#f4efe2"], ["#111418", "#e2a21f"]];
+const PATTERNS = ["plain", "hoops", "stripes", "sash", "plain", "halves"];
+
+function generate(px, py, reroll, pos, cfg, overrides) {
+  const recipe = blendAt(px, py, pos, cfg);
+  const seed = hashStr(px.toFixed(3) + "," + py.toFixed(3) + "," + reroll);
+  const R = mulberry32(seed);
+  const pick = () => { const r = R(); let acc = 0; for (const t of recipe) { acc += t.w; if (r <= acc) return t.id; } return recipe[0].id; };
+  const genes = {};
+  const votes = formVotes(recipe);
+  const form = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
+  genes.form = { v: form, donor: recipe.find(t => SPORT[t.id].g.form === form).id };
+  for (const G of GENES) {
+    if (G.k === "form") continue;
+    if (G.num) {
+      let lg = 0; recipe.forEach(t => lg += t.w * Math.log(SPORT[t.id].g[G.k]));
+      const v = Math.max(1, Math.round(Math.exp(lg)));
+      const near = recipe.slice().sort((a, b) => Math.abs(Math.log(SPORT[a.id].g[G.k] / v)) - Math.abs(Math.log(SPORT[b.id].g[G.k] / v)))[0].id;
+      genes[G.k] = { v, donor: near, blend: recipe.length > 1 && SPORT[near].g[G.k] !== v };
+    } else { const d = pick(); genes[G.k] = { v: SPORT[d].g[G.k], donor: d }; }
+  }
+  if (overrides) for (const k in overrides) if (genes[k]) genes[k] = { v: GENE[k].num ? +overrides[k] : overrides[k], donor: "you" };
+  const patches = amend(genes, recipe);
+  // name
+  let name;
+  const A = SPORT[recipe[0].id];
+  if (recipe.length === 1 || recipe[0].w > 0.9) name = "Nearly " + A.name.toLowerCase();
+  else {
+    const Bs = SPORT[recipe[1].id]; let pre = A.bits[0], suf = Bs.bits[1];
+    if (R() < 0.35 && recipe.length > 2) suf = SPORT[recipe[2].id].bits[1];
+    if (pre.slice(-1).toLowerCase() === suf[0].toLowerCase()) suf = suf.slice(1);
+    name = pre + suf;
+  }
+  const ci = Math.floor(R() * PALETTE.length), cj = (ci + 3 + Math.floor(R() * 6)) % PALETTE.length;
+  const look = { home: PALETTE[ci], away: PALETTE[cj], pat: [PATTERNS[Math.floor(R() * PATTERNS.length)], PATTERNS[Math.floor(R() * PATTERNS.length)]], skin: ["#f0c9a4", "#c98f62", "#8d5a3b", "#e6b48a", "#6d4630", "#f3d6bb"] };
+  const cg = genes.colors.v;
+  if (cg === "whites") { look.home = ["#f4f1e6", look.home[0]]; look.away = ["#f4f1e6", look.away[0]]; look.pat = ["plain", "plain"]; }
+  if (cg === "corners") { look.home = ["#c8362b", "#f4efe2"]; look.away = ["#1f4e8c", "#f4efe2"]; look.pat = ["plain", "plain"]; }
+  if (cg === "silks") look.pat = ["diamonds", "hoops"];
+  return { px, py, reroll, seed, recipe, genes, patches, name, look, votes };
+}
+
+// The committee: make the blend physically possible, and note every change.
+function amend(G, recipe) {
+  const P = [];
+  const set = (k, v, why, tag) => { if (G[k].v === v) return; P.push({ k, from: G[k].v, to: v, why, tag: tag || "P" }); G[k] = { v, donor: "committee" }; };
+  const borrow = (k, ok, dflt) => { for (const t of recipe) { const v = SPORT[t.id].g[k]; if (ok(v)) return { v, id: t.id }; } return { v: dflt, id: null }; };
+  const f = G.form.v, objForm = ["inv", "net", "wall", "str", "tgt"].includes(f);
+  if (G.tool.v === "blade" && f !== "cmb") set("tool", "stick", "Blades are for combat. Swapped for sticks.", "S");
+  if (G.tool.v === "bow") { if (f !== "tgt") set("tool", "hand", "A bow among other players is a safety problem. Hands instead.", "S"); else set("object", "dart", "A bow needs something to shoot."); }
+  if (G.object.v === "none" && objForm) {
+    const b = borrow("object", v => v !== "none" && v !== "dart", { inv: "big", net: "big", wall: "hollow", str: "hard", tgt: "hard" }[f]);
+    set("object", b.v, "This kind of game needs something to play with" + (b.id ? ": borrowed from " + SPORT[b.id].name.toLowerCase() + "." : "."));
+  }
+  if (G.object.v === "dart" && ["inv", "net", "wall", "str", "cmb"].includes(f)) {
+    const b = f === "cmb" ? { v: "none" } : borrow("object", v => v !== "none" && v !== "dart" && v !== "stone", "hollow");
+    set("object", b.v, "Sharp projectiles and opposing players do not mix.", "S");
+  }
+  if (G.object.v === "stone" && ["net", "wall", "str"].includes(f)) {
+    const b = borrow("object", v => !["none", "dart", "stone"].includes(v), "big");
+    set("object", b.v, "A stone is too heavy to volley or bat.");
+  }
+  if (G.object.v === "dart" && !["hand", "bow"].includes(G.tool.v)) set("tool", "hand", "Darts are thrown.");
+  if (G.object.v === "stone" && ["racket", "palm", "bat", "foot", "body"].includes(G.tool.v)) set("tool", "hand", "Nobody strikes a stone twice. Hands instead.", "S");
+  if (f === "cmb" && ["racket", "bat", "bow"].includes(G.tool.v)) set("tool", "stick", "Fighting with a racket was judged undignified. Sticks.", "C");
+  // getting about vs surface
+  if (G.loco.v === "swim") set("surface", "water", "Swimmers need water.");
+  else if (G.surface.v === "water") set("loco", "swim", "Nobody can run on water.");
+  if (G.loco.v === "skate" && !["ice", "court"].includes(G.surface.v)) set("surface", "ice", "Skates need ice.");
+  if (G.loco.v === "horse" && !["grass", "dirt", "sand"].includes(G.surface.v)) set("surface", "grass", "Horses need turf.");
+  if (G.loco.v === "wheel" && !["court", "grass", "dirt"].includes(G.surface.v)) set("surface", "court", "Wheels need a firm surface.");
+  if (G.object.v !== "none") {
+    if (G.loco.v === "horse" && ["foot", "body", "palm"].includes(G.tool.v)) set("tool", "stick", "A rider cannot reach the ground. Mallets.");
+    if (G.loco.v === "swim" && !["hand", "palm"].includes(G.tool.v)) set("tool", "hand", "In the water, hands are all you have.");
+    if (G.loco.v === "wheel" && ["foot", "body"].includes(G.tool.v)) set("tool", "stick", "Feet are busy with the pedals. Sticks.");
+  }
+  // tables
+  if (G.surface.v === "table" || G.arena.v === "table") {
+    const ok = (f === "net" || f === "tgt") && G.team.v <= 2 && G.loco.v === "foot";
+    if (ok) { set("surface", "table", "Table top needs a table."); set("arena", "table", "A table is its own shape."); }
+    else { const why = "A table does not fit this game. Moved to the floor."; if (G.surface.v === "table") set("surface", "court", why); if (G.arena.v === "table") set("arena", "rect", why); }
+  }
+  if (G.surface.v === "mat" && ["inv", "str"].includes(f) && G.team.v > 7) set("surface", "court", "Nobody owns a mat that big.");
+  const cap = { wall: 2, net: 6, jdg: 8, race: 8, inv: 18, str: 11, tgt: 4, cmb: 7 }[f];
+  if (G.team.v > cap) set("team", cap, f === "wall" ? "Only two a side fit safely inside the walls." : "Trimmed to " + cap + " a side so the game fits its ground.");
+  if (G.loco.v === "horse" && G.team.v > 6) set("team", 6, "Six horses a side is already a stampede.", "S");
+  if (f === "inv" && G.offside.v === "backward" && ["notravel", "onetouch"].includes(G.carry.v)) set("carry", "free", "Passing only backwards and never running, the ball could not go forward. Running allowed.");
+  if (f === "inv" && G.target.v === "floor") set("target", "zone", "With no net, the other side's floor is just its end zone.");
+  return P;
+}
+
+function expressed(S) {
+  const f = S.genes.form.v, has = S.genes.object.v !== "none", t = S.genes.target.v;
+  const E = new Set(["form", "object", "loco", "surface", "arena", "team", "ground", "contact", "clock", "scoring", "penalty", "officials"]);
+  if (has) E.add("tool");
+  if (f === "cmb") E.add("tool");
+  if (f === "inv") ["target", "carry", "offside", "tempo", "restart"].forEach(k => E.add(k));
+  if (f === "net" || f === "wall") { ["carry", "tempo"].forEach(k => E.add(k)); if (S.genes.offside.v === "zones") E.add("offside"); if (f === "net" && !["floor", "zone", "line"].includes(t)) E.add("target"); }
+  if (f === "str") ["target", "tempo"].forEach(k => E.add(k));
+  if (f === "tgt") E.add("target");
+  if (f === "cmb") { E.add("target"); if (has) E.add("carry"); }
+  if (f === "race") { E.add("offside"); E.add("restart"); if (["pins", "hoop"].includes(t)) E.add("target"); if (has) E.add("carry"); }
+  if (f === "jdg") { E.add("restart"); if (has) E.add("carry"); }
+  if ((f === "inv" || f === "tgt") && ["frame", "posts", "hoop", "pins", "hole", "body"].includes(t)) E.add("keeper");
+  if (f === "str") E.add("keeper");
+  GENES.filter(g => g.group === "kit").forEach(g => E.add(g.k));
+  return E;
+}
+
+const WORDS = {
+  objLong: { big: "a large inflated ball", oval: "an oval ball", hard: "a small hard ball", hollow: "a light hollow ball", shut: "a feathered shuttlecock", puck: "a flat puck", disc: "a flying disc", stone: "a heavy stone", dart: "a dart", none: "" },
+  toolHow: { hand: "thrown and caught with the hands", palm: "struck with the open hand or fist, never caught", foot: "played with the feet", stick: "played with a stick", racket: "struck with a racket", bat: "struck with a bat", body: "played off the hips and torso: no hands, no feet", blade: "", bow: "shot from a bow" },
+  toolStrike: { hand: "the hand", palm: "the fist", foot: "the foot", stick: "a stick", racket: "a racket", bat: "a bat", body: "the hip", bow: "a bow", blade: "a blade" },
+  surf: { grass: "grass", court: "a hard court", ice: "ice", water: "a pool", sand: "sand", dirt: "packed earth", mat: "a padded mat", table: "a table" },
+  arena: { rect: "a rectangle", oval: "an oval", diamond: "a diamond", ring: "a ring", strip: "a long narrow strip", box: "a box whose walls are in play", course: "an open course with no fixed shape", table: "a table top" },
+  tgt: { frame: "netted goal", posts: "tall posts", zone: "end zone", hoop: "raised hoop", hole: "hole", pins: "pins", spot: "mark", floor: "floor", body: "target player", line: "end line" },
+  num: ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen"],
+};
+const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+function buildRulebook(S) {
+  const g = k => S.genes[k].v, f = g("form"), o = g("object"), on = ON[o], has = o !== "none", n = g("team"), t = g("target"), W = WORDS;
+  const E = expressed(S), secs = [];
+  const sec = title => { const s = { title, rules: [] }; secs.push(s); return (k, text) => { if (text && E.has(k)) s.rules.push({ k, text }); }; };
+  const loco = { foot: "on foot", skate: g("surface") === "court" ? "on roller skates" : "on ice skates", horse: "on horseback", swim: "in the water, swimming", wheel: "on wheels" }[g("loco")];
+  const side = f === "jdg" || f === "race" ? (n === 1 ? "Competitors enter alone." : "Teams of " + (W.num[n] || n) + ".") : (n === 1 ? "One against one." : cap1(W.num[n] || String(n)) + " a side.");
+
+  // ---- goal
+  let goal, eff;
+  const T = W.tgt[t];
+  if (f === "inv") {
+    goal = { frame: `Put the ${on} into the other side's netted goal.`, posts: `Send the ${on} between the other side's tall posts.`, zone: `Carry or catch the ${on} inside the other side's end zone.`, hoop: `Drop the ${on} through the other side's raised hoop.`, hole: `Sink the ${on} in the hole at the other side's end.`, pins: `Knock over the three pins the other side is guarding.`, spot: `Ground the ${on} on the marked spot at the other side's end.`, floor: `Ground the ${on} on the floor of the other side's end zone.`, body: `Hit the other side's target player with the ${on}.`, line: `Get the ${on} across the other side's end line.` }[t];
+    eff = `The efficient way to do that is to pick the ${on} up and walk it there. The rules below exist to stop you.`;
+  } else if (f === "net") {
+    goal = `Land the ${on} on the other side's floor, or make them fail to send it back over the net.`;
+    eff = `The efficient way is to hold the ${on} and place it where nobody is standing. The rules below exist to stop you.`;
+  } else if (f === "wall") {
+    goal = `Play the ${on} off the front wall so that your opponent cannot return it.`;
+    eff = `The efficient way is to catch the ${on} and keep it. The rules below exist to stop you.`;
+  } else if (f === "str") {
+    goal = `Strike the delivered ${on} away from the fielders and run the circuit before they can get it back.`;
+    eff = `The efficient way to get round the circuit is to skip the hitting and just run. Not allowed.`;
+  } else if (f === "tgt") {
+    goal = { hole: `Get your ${on} into the hole in fewer attempts than the opposition.`, spot: `Finish with your ${on} nearer the mark than any of theirs.`, pins: `Knock down more pins than the opposition.`, hoop: `Send your ${on} through every hoop before they do.`, frame: `Put the ${on} into the goal from the mark.`, posts: `Send the ${on} between the posts from the mark.`, body: `Hit the dodging target player with the ${on}.`, zone: `Land the ${on} in the highest-scoring zone.`, floor: `Land the ${on} in the highest-scoring zone.`, line: `Stop the ${on} as close to the far line as you dare without crossing it.` }[t];
+    eff = `The efficient way is to walk over and put the ${on} there by hand. You must do it from a distance instead.`;
+  } else if (f === "cmb") {
+    const how = { hand: "tags", palm: "punches", foot: "kicks", stick: "stick strikes", body: "holds and throws", blade: "touches with the blade" }[g("tool")] || "holds and throws";
+    goal = ["line", "zone", "floor"].includes(t) ? `Force your opponent out of the ring.` : ["spot", "hole"].includes(t) ? `Put your opponent flat on their back.` : `Score clean ${how} on your opponent's body.`;
+    if (has) goal = `Take the ${on} off your opponent and keep it.`;
+    eff = `The efficient way to beat someone is to bring a weapon and some friends. Everything below is a list of what you may not do.`;
+  } else if (f === "race") {
+    goal = `Cross the finish line first` + (t === "pins" ? `, clearing every barrier on the way` : t === "hoop" ? `, passing through every gate on the way` : ``) + (has ? `, with the ${on} still under control.` : `.`);
+    eff = `The efficient way to reach the finish is to cut straight across. You must take the long way round.`;
+  } else {
+    goal = `Perform a routine` + (has ? ` with the ${on}` : ``) + `. A panel scores how hard it was and how well you did it.`;
+    eff = `There is no efficient way. Here the obstacle is the entire point.`;
+  }
+
+  // ---- the ground and the sides
+  let add = sec("The ground and the sides");
+  add("surface", `Played on ${W.surf[g("surface")]}, ${loco}.`);
+  add("arena", `The ground is ${W.arena[g("arena")]}.`);
+  add("team", side);
+  if (has) {
+    if (f === "str") add("tool", `The ${on} is ${W.objLong[o]}. The striker hits it with ${W.toolStrike[g("tool")]}; fielders use their hands.`);
+    else if (f === "tgt") add("tool", `Each competitor sends ${W.objLong[o]} with ${W.toolStrike[g("tool")]}.`);
+    else if (f === "cmb" || f === "race" || f === "jdg") add("object", `Each side has ${W.objLong[o]}.`);
+    else add("tool", `It uses ${W.objLong[o]}, ${W.toolHow[g("tool")]}.`);
+  } else if (f === "cmb") {
+    add("tool", { hand: "Open-hand touches only.", palm: "Strikes with the fist.", foot: "Strikes with the feet.", stick: "Each fighter carries a padded stick.", body: "Grips, holds and throws; no striking.", blade: "Each fighter carries a blunted blade." }[g("tool")] || "Grips, holds and throws; no striking.");
+  }
+
+  // ---- obstacles
+  add = sec("The unnecessary obstacles");
+  const c = g("carry");
+  if (f === "inv") add("carry", { free: `A player holding the ${on} may run with it.`, bounce: `A player may run with the ${on} only by bouncing or tapping it every few steps.`, notravel: `A player holding the ${on} may not move. Pass or shoot within three seconds.`, onetouch: `Nobody may hold the ${on}. It is played on with a single touch.`, ground: `The ${on} is moved along the ground under close control. No picking it up.` }[c]);
+  else if (f === "net" || f === "wall") add("carry", { free: `A player may catch the ${on} and take three steps before sending it back.`, bounce: `A player may catch the ${on}, but must release it within three seconds.`, notravel: `A player may catch the ${on}, but must release it from where they stand within three seconds.`, onetouch: `The ${on} may not be caught or held: one clean strike.`, ground: `The ${on} may not be caught or held: one clean strike.` }[c]);
+  else if (has) add("carry", { free: `The ${on} is carried in the hand throughout.`, bounce: `The ${on} must be bounced or tapped every few steps.`, notravel: `The ${on} must be balanced, not gripped.`, onetouch: `The ${on} must be kept in the air with single touches.`, ground: `The ${on} must be dribbled along the ground.` }[c]);
+  const of = g("offside");
+  if (f === "inv") add("offside", { none: `It may be passed in any direction.`, offside: `An attacker ahead of the ${on} needs two opponents between them and the end line, or they are offside.`, backward: `The ${on} may be passed by hand only sideways or backwards. It goes forward by running or kicking.`, zones: `Each player is confined to an assigned zone of the field.` }[of]);
+  else if (f === "net" || f === "wall") add("offside", `Nobody may volley from inside the marked zone next to the ${f === "net" ? "net" : "wall"}.`);
+  else if (f === "race") add("offside", of === "zones" ? `Each competitor stays in their own lane.` : `No lanes. The pack races together.`);
+  const gr = g("ground");
+  if (f === "inv") add("ground", { dead: `If the ${on} touches the ground, play stops and the other side takes it.`, once: `The ${on} may bounce once between players. Twice is a turnover.`, live: `The ${on} stays live on the ground.`, required: `The ${on} must travel along the ground. No lifting it.` }[gr]);
+  else if (f === "net" || f === "wall") add("ground", { dead: `The ${on} must be returned before it touches the floor.`, once: `The ${on} may bounce once before it is returned.`, live: `The ${on} may bounce twice before it is returned.`, required: `The ${on} must be allowed to bounce once before it is returned. No volleys.` }[gr]);
+  else if (f === "str") add("ground", { dead: `A struck ${on} caught before it lands puts the striker out.`, once: `A struck ${on} caught on the full, or after one bounce, puts the striker out.`, live: `A catch does not put the striker out. Only beating the runner to a base does.`, required: `A struck ${on} must bounce inside the field. Anything caught on the full is void and replayed.` }[gr]);
+  else if (f === "tgt") add("ground", { dead: `The ${on} must arrive through the air. If it touches the ground first it does not count.`, required: `The ${on} must be rolled or slid along the surface.`, live: `The ${on} may fly, bounce or roll. Play it from where it stops.`, once: `The ${on} may bounce once on the way.` }[gr]);
+  else if (f === "cmb") add("ground", { dead: `Touch the ground with anything but the soles of your feet and you lose.`, once: `A competitor who goes down has a count of ten to get up.`, live: `The contest continues on the ground.`, required: `The contest continues on the ground.` }[gr]);
+  else add("ground", { dead: `A fall ends your attempt.`, once: `One fall is forgiven. A second ends your attempt.`, live: `Fall, get up, carry on.`, required: `Fall, get up, carry on.` }[gr]);
+  const ct = g("contact");
+  if (f === "cmb") add("contact", { none: `Touch contact only. No force.`, incidental: `Strikes must be controlled. No follow-through.`, limited: `Throws and holds are legal. Blows are not.`, full: `Full contact.` }[ct]);
+  else if (f === "tgt") add("contact", ct === "limited" || ct === "full" ? `You may knock an opponent's ${on} out of the way with your own.` : `An opponent's ${on} may not be disturbed.`);
+  else if (f === "race") add("contact", { none: `No contact between competitors.`, incidental: `Incidental contact is tolerated. Blocking is not.`, limited: `Leaning and shouldering for position are legal.`, full: `Blocking and bumping are legal.` }[ct]);
+  else if (f === "jdg") add("contact", `Nobody may touch a competitor during a routine.`);
+  else add("contact", { none: `No body contact at all.`, incidental: `Incidental contact only. No holding, pushing or charging.`, limited: `Shoulder-to-shoulder challenges are legal. Tackling is not.`, full: has && f === "inv" ? `The player with the ${on} may be tackled to the ground.` : f === "str" ? `Fielders may physically block a runner's path.` : `Body contact at the ${f === "net" ? "net" : "wall"} is legal.` }[ct]);
+  if (E.has("keeper")) add("keeper", g("keeper") === "y" ? (f === "str" ? `One fielder, the keeper, stands behind the striker to gather what is missed.` : `One player a side, the keeper, may use any part of the body to guard the ${T}.`) : (f === "str" ? `Nobody stands behind the striker. A miss simply rolls away.` : `Nobody has special privileges. Every player obeys the same rules.`));
+
+  // ---- keeping score
+  add = sec("Keeping score");
+  if (f === "net" && E.has("target")) add("target", `Each side also has a ${T} at the back of its court. A winner that ${t === "pins" ? "knocks the pins over" : t === "body" ? "strikes an opponent on the full" : "finds it"} counts triple.`);
+  else if (f === "str") add("target", { pins: `The striker defends a set of pins, and scores by running to a second set and back. If a delivery knocks the pins over, the striker is out.`, body: `A runner hit by a thrown ${on} between bases is out.`, frame: `The striker defends a netted goal. If a delivery goes in, the striker is out.`, hoop: `The striker defends a raised hoop. If a delivery passes through, the striker is out.`, hole: `The striker defends a hole in the ground. If a delivery drops in, the striker is out.`, posts: `A delivery that passes between the posts behind the striker is a strike. Three strikes and out.` }[t] || `Three missed deliveries and the striker is out. A runner is out if the ${on} reaches the base first.`);
+  else if (f === "race" && E.has("target")) add("target", t === "pins" ? `Barriers stand across the course. Knocking one down costs time.` : `Gates mark the course. Miss one and you are disqualified.`);
+  const sc = g("scoring");
+  const scoreTxt = {
+    inv: { flat: `Every score counts one.`, tiered: ["zone", "spot", "floor", "line"].includes(t) ? `Grounding it counts five, and earns a free shot worth two more.` : `A score from long range counts three; from close in, two.`, fewest: `Scores are counted against the side that concedes them. The lowest total wins.` },
+    net: { flat: `Every rally won counts one.`, tiered: `A winner landing in the back third of the court counts two.`, fewest: `Rallies lost are counted against you. The lowest total wins.` },
+    wall: { flat: `Every rally won counts one.`, tiered: `A winner that dies in the back corners counts two.`, fewest: `Rallies lost are counted against you. The lowest total wins.` },
+    str: { flat: `Each completed circuit is one run.`, tiered: `Each completed run is one. Clearing the boundary on the full is six; reaching it along the ground, four.`, fewest: `Outs are counted against you. Fewest outs for a set number of runs wins.` },
+    tgt: { flat: `One point for each ${on} that counts.`, tiered: `The nearer the centre, the more it scores.`, fewest: `Count the attempts. The lowest total wins.` },
+    cmb: { flat: `Each clean score is one point.`, tiered: `Bigger techniques score more: one, two or four points.`, fewest: `Penalties are counted against you. The cleaner fighter wins.` },
+    race: { flat: ``, tiered: `Points for placings over several heats decide the overall winner.`, fewest: `Times are added over several heats. The lowest total wins.` },
+    jdg: { flat: `Each judge gives one mark out of ten.`, tiered: `The score is difficulty plus execution.`, fewest: `Judges count faults. The fewest wins.` },
+  }[f][sc];
+  add("scoring", scoreTxt);
+  const tp = g("tempo");
+  if (f === "inv") add("tempo", { cont: `Play is continuous.`, rally: `Every score is followed by a serve from the back line. Otherwise play is continuous.`, innings: `Sides take alternate possessions. Each attack has twenty seconds to score.`, turns: `Sides take alternate possessions. Each attack has twenty seconds to score.`, bouts: `Sides take alternate possessions. Each attack has twenty seconds to score.`, downs: `Play stops each time the carrier is ${g("contact") === "full" ? "tackled" : "touched"}. A side has four plays to score, then hands over.` }[tp]);
+  else if (f === "net" || f === "wall") add("tempo", { rally: `Every point starts with a serve. Win the rally and you win the point.`, innings: `Only the serving side can score. Win a rally as receiver and all you win is the serve.`, turns: `The serve changes hands after every point.`, downs: `Each side serves four points in a row.`, cont: `The winner of a rally serves the next.`, bouts: `The winner of a rally serves the next.` }[tp]);
+  else if (f === "str") add("tempo", tp === "downs" ? `A striker gets four deliveries. Three outs and the sides swap.` : `Sides bat in turn. Three outs and they swap.`);
+  const ck = g("clock");
+  const clockTxt = {
+    inv: { timed: `Two halves. Most points at the final whistle wins.`, toN: `No clock. First to seven wins.`, fixed: `Two halves. Most points at the final whistle wins.`, first: `Sudden death: the first score wins.`, decision: `Timed. If the scores are level, a panel picks the winner.` },
+    net: { timed: `Timed. Whoever leads when the clock runs out wins.`, toN: `First to seven, win by two.`, fixed: `First to seven, win by two.`, first: `First to seven, win by two.`, decision: `First to seven, win by two.` },
+    str: { fixed: `Three innings each.`, timed: `Timed. If neither side is all out when time is up, it is a draw.`, toN: `The first side to ten runs wins.`, first: `Three innings each.`, decision: `Three innings each.` },
+    tgt: { fixed: `A fixed number of ends.`, toN: `First to a set score.`, first: `The first to finish the course wins.`, timed: `A fixed number of ends.`, decision: `A fixed number of ends.` },
+    cmb: { decision: `If nobody wins outright, judges decide.`, toN: `First to five points.`, timed: `Timed periods. Most points wins.`, first: `One fall decides it.`, fixed: `Three rounds. Most points wins.` },
+    race: { first: `First across the line.`, timed: `First across the line.`, toN: `First across the line.`, fixed: `First across the line.`, decision: `First across the line; a photograph settles close ones.` },
+    jdg: { fixed: `Each competitor gets a set number of routines.`, decision: `The panel's total decides it.`, timed: `Routines are timed. Over-running costs marks.`, toN: `Each competitor gets a set number of routines.`, first: `Each competitor gets a set number of routines.` },
+  };
+  add("clock", (clockTxt[f === "wall" ? "net" : f] || clockTxt.inv)[ck]);
+  const rs = g("restart");
+  if (f === "inv") add("restart", { kickoff: `After a score, the side that conceded restarts from the centre.`, faceoff: `Play restarts with the ${on} dropped between two opposing players.`, serve: `After a score, the side that conceded serves from its own back line.`, scrum: `Play restarts with a shoving contest between packed forwards.`, throwin: `Play restarts with a throw-in from the side line.`, gun: `Play restarts on the referee's signal, from the centre.`, salute: `After a score, both sides bow and restart from the centre.` }[rs]);
+  else if (f === "race") add("restart", `The race starts on a signal. Go early and you are out.`);
+  else if (f === "jdg") add("restart", rs === "salute" ? `A routine begins when the competitor salutes the judges.` : `A routine begins on a signal.`);
+
+  // ---- law and order
+  add = sec("Law and order");
+  add("penalty", { freeshot: f === "inv" ? `A foul gives the other side a free shot.` : `A foul gives the other side a free attempt.`, sinbin: n > 1 ? `A fouling player sits out for two minutes and the side plays short.` : `A foul means sitting out the next turn.`, cards: `A foul earns a yellow card. Two yellows, or one red, and you are off for good.`, point: `A foul gives the other side a point.`, yardage: has ? `A foul moves the ${on} ten paces toward the offender's end.` : `A foul costs ten paces of ground.`, dq: `A serious foul loses the contest outright.` }[g("penalty")]);
+  add("officials", { referee: `One referee, whose word is final.`, umpire: `Umpires rule only when the players appeal to them.`, self: `No referee. Players call their own fouls.`, judges: `A panel of judges decides anything in doubt.`, tech: `Lines and timing are judged electronically.` }[g("officials")]);
+
+  let i = 1; secs.forEach(s => s.rules.forEach(r => r.n = i++));
+  const dormant = GENES.filter(G => G.group === "core" && !E.has(G.k)).map(G => G.k);
+  // ledger of reasons
+  const ledger = {}; let tot = 0;
+  GENES.forEach(G => { if (G.num || !E.has(G.k)) return; const tag = GENE[G.k].opts[g(G.k)][1]; ledger[tag] = (ledger[tag] || 0) + 1; tot++; });
+  S.patches.forEach(p => { if (p.tag === "S") { ledger.S = (ledger.S || 0); } });
+  return { goal, eff, secs, dormant, ledger, total: tot, E };
+}
+
+function describeRecipe(S) { return S.recipe.map(t => Math.round(t.w * 100) + "% " + SPORT[t.id].name.toLowerCase()).join(", "); }

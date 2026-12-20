@@ -1,2 +1,31 @@
-# megasportz
-MEGAsportz: a map of how sports are built; tap between them to generate a new sport, its rulebook, its kit, and a match
+# MEGAsportz
+
+A map of how sports are built. Tap the gaps between real sports to generate one nobody plays: its rulebook, its kit, and a match.
+
+Live at https://linglab.org/megasportz/
+
+## How it works
+
+- **62 real sports**, each scored on **27 traits**: 19 of play (kind of game, object, how it is moved, carrying, offside, what the ground does, contact, scoring target, rhythm, clock, officials and so on) and 8 of kit.
+- **The map** is multidimensional scaling of trait distances (classical MDS refined with SMACOF), so nearness means built alike. Lines show documented borrowing between sports.
+- **A pin** blends the nearest sports, weighted by distance and popularity. The kind of game is decided by vote; every other trait is inherited from one neighbour. A "committee" amends combinations that cannot physically work and lists each change.
+- **The rulebook** is written from those traits. Each rule names its donor sport, the reason the rule exists (practical, safety, accident of history, class and custom, money and media) and the history behind it.
+- **The match** is played by one of eight small simulators (invasion, net, wall, striking and fielding, target, combat, race, judged) reading the same traits, with the generated kit drawn on the players.
+
+The Workshop tab has the full controls: map weights, blend sharpness, and a hand splice for every trait.
+
+## Files
+
+| File | What it holds |
+| --- | --- |
+| `data.js` | Trait definitions with their history notes, the 62 sports, sources |
+| `gen.js` | Distances, map layout, blending, the committee, the rulebook writer |
+| `draw.js` | Projection, playing surfaces, figures in kit, objects |
+| `sim.js` | The match engine |
+| `app.js` | Map interaction, the four steps, workshop, notes |
+
+No build step and no dependencies. Open `index.html`.
+
+## Caveats
+
+Trait scores are a simplified reading of each sport's rules, one value per trait. History notes come from the sources listed in the Notes tab; stories flagged as stories are stories. Matches are cartoons that obey the generated rules, not predictions of how the sport would really play.
