@@ -6,22 +6,57 @@
   const FORMNAME = { inv: "Invasion", net: "Net", wall: "Wall", str: "Striking", tgt: "Target", cmb: "Combat", race: "Race", jdg: "Judged" };
   const cfg = Object.assign({}, MAPCFG);
   const wp0 = GEO.proj(22, 79);
-  const st = { pos: null, mode: "space", pins: { space: { x: 0.42, y: 0.36 }, world: { x: wp0[0], y: wp0[1] } }, pin: null, place: null, ll: null, scr: {}, reroll: 0, ov: {}, S: null, rb: null, sim: null, panel: "map", zoom: 1, vx: 0.5, vy: 0.5, picked: null, speed: 1, paused: false, caps: [] };
+  const st = { pos: null, posT: null, pos0: null, year: NOW, era: null, popNow: {}, tintCv: null, tintY: null, mode: "space", pins: { space: { x: 0.42, y: 0.36 }, world: { x: wp0[0], y: wp0[1] } }, pin: null, place: null, ll: null, scr: {}, reroll: 0, ov: {}, S: null, rb: null, sim: null, panel: "map", zoom: 1, vx: 0.5, vy: 0.5, picked: null, speed: 1, paused: false, caps: [] };
   let regionCv = null;
 
   // ---------- state in the address bar ----------
   function readHash() {
+    const ym = location.hash.match(/y=(-?\d+)/); if (ym) st.year = Math.max(-1500, Math.min(NOW, +ym[1]));
     let m = location.hash.match(/w=(-?[\d.]+),(-?[\d.]+),(\d+)/);
     if (m) { st.mode = "world"; const q = GEO.proj(+m[1], +m[2]); st.pins.world = { x: q[0], y: q[1] }; st.reroll = +m[3]; }
     else { m = location.hash.match(/p=([\d.]+),([\d.]+),(\d+)/); if (m) { st.pins.space = { x: Math.min(1, +m[1]), y: Math.min(1, +m[2]) }; st.reroll = +m[3]; } }
     st.pin = st.pins[st.mode];
   }
-  function writeHash() { history.replaceState(null, "", st.mode === "world" ? "#w=" + st.ll[0] + "," + st.ll[1] + "," + st.reroll : "#p=" + st.pin.x.toFixed(3) + "," + st.pin.y.toFixed(3) + "," + st.reroll); }
+  function writeHash() { history.replaceState(null, "", (st.mode === "world" ? "#w=" + st.ll[0] + "," + st.ll[1] + "," + st.reroll : "#p=" + st.pin.x.toFixed(3) + "," + st.pin.y.toFixed(3) + "," + st.reroll) + (st.year !== NOW ? ";y=" + st.year : "")); }
 
-  function relayout() { st.pos = layoutMap(cfg); regionCv = null; }
+  // ---------- time ----------
+  function eraFor(Y) { return { year: Y, genes: id => eraOf(id, Y).g, note: (id, k) => eraOf(id, Y).notes[k] || null, pop: id => GEO.popAt(id, Y) }; }
+  function posFor(Y) { if (Y === NOW) return st.pos0; return alignTo(layoutMap(cfg, SPORTS.map(s => ({ id: s.id, g: eraOf(s.id, Y).g, parents: s.parents, pop: s.pop }))), st.pos0); }
+  function setEra() { st.era = eraFor(st.year); SPORTS.forEach(s => st.popNow[s.id] = GEO.popAt(s.id, st.year)); }
+  function relayout() { st.pos0 = layoutMap(cfg); st.pos = st.posT = posFor(st.year); regionCv = null; }
+  let tw = 0;
+  function tweenTo(target) {
+    cancelAnimationFrame(tw); st.posT = target;
+    if (st.panel !== "map" || st.mode !== "space") { st.pos = target; regen(); return; }
+    const from = st.pos, t0 = performance.now();
+    const step = now => {
+      const u = Math.min(1, (now - t0) / 550), e = u * u * (3 - 2 * u), p = {};
+      for (const id in target) p[id] = [from[id][0] + (target[id][0] - from[id][0]) * e, from[id][1] + (target[id][1] - from[id][1]) * e];
+      st.pos = p; drawMap();
+      if (u < 1) tw = requestAnimationFrame(step); else { st.pos = target; regionCv = null; regen(); drawMap(); }
+    };
+    tw = requestAnimationFrame(step);
+  }
+  let heavyT = 0;
+  // Cheap work happens as the slider moves; the map re-layout and the world tint wait until it settles.
+  function setYear(Y, settle) {
+    if (Y === st.year && !settle) return;
+    st.year = Y; setEra(); yearUI(); regen(); drawMap();
+    clearTimeout(heavyT); heavyT = setTimeout(() => {
+      if (st.mode === "space") tweenTo(posFor(st.year)); else { st.posT = st.pos = posFor(st.year); }
+      regionCv = null; if (st.mode === "world") { st.tintCv = GEO.tint(id => FAMILIES[SPORT[id].fam].c, st.year); st.tintY = st.year; } drawMap();
+    }, settle ? 0 : 260);
+  }
+  function yearUI() {
+    const Y = st.year, live = SPORTS.filter(s => existsAt(s.id, Y)).length;
+    $("yrlabel").textContent = Y === NOW ? "Today" : yearText(Y);
+    $("yrinfo").textContent = Y === NOW ? "all " + SPORTS.length + " sports in play" : live + " of the " + SPORTS.length + " being played";
+    const sl = $("yr"); if (+sl.value !== Math.round(yearToSlider(Y)) && document.activeElement !== sl) sl.value = Math.round(yearToSlider(Y));
+    document.querySelectorAll("#eras button").forEach(b => b.classList.toggle("on", +b.dataset.y === Y));
+  }
   function regen() {
-    if (st.mode === "world") { const ll = GEO.unproj(st.pin.x, st.pin.y); st.ll = [+ll[0].toFixed(2), +ll[1].toFixed(2)]; st.place = GEO.recipeAt(st.ll[0], st.ll[1], cfg); st.S = generate(st.ll[0], st.ll[1], st.reroll, st.pos, cfg, st.ov, st.place.recipe); }
-    else st.S = generate(+st.pin.x.toFixed(3), +st.pin.y.toFixed(3), st.reroll, st.pos, cfg, st.ov);
+    if (st.mode === "world") { const ll = GEO.unproj(st.pin.x, st.pin.y); st.ll = [+ll[0].toFixed(2), +ll[1].toFixed(2)]; st.place = GEO.recipeAt(st.ll[0], st.ll[1], cfg, st.year); st.S = generate(st.ll[0], st.ll[1], st.reroll, st.posT, cfg, st.ov, st.place.recipe, st.era); }
+    else st.S = generate(+st.pin.x.toFixed(3), +st.pin.y.toFixed(3), st.reroll, st.posT, cfg, st.ov, null, st.era);
     st.rb = buildRulebook(st.S); st.sim = null; st.caps = [];
     writeHash(); renderHere();
     if (st.panel === "rules") renderRules(); if (st.panel === "kit") renderKit(); if (st.panel === "match") startMatch(); if (st.panel === "shop") renderShop();
@@ -34,17 +69,20 @@
   const map = $("map"), mc = map.getContext("2d");
   const isW = () => st.mode === "world";
   const LEDE = {
-    space: "<b>Step 1.</b> Each dot is a real sport, placed by how its rules work, not by where it is played. Close together means built alike. Lines show who borrowed from whom. The gaps are sports nobody plays yet. <b>Tap or drag anywhere.</b>",
-    world: "<b>Step 1.</b> The same sports on the globe. Each dot sits where that sport was invented or first written down, and the tint shows which family of games is biggest locally. <b>Tap a place</b> to blend what gets played there. Dotted lines run back to where each ingredient came from.",
+    space: "<b>Step 1.</b> Each dot is a real sport, placed by how its rules work, not by where it is played. Close together means built alike. Lines show who borrowed from whom. The gaps are sports nobody plays yet. <b>Tap or drag anywhere.</b> Drag the year back and sports not yet invented fade to ghosts, the rest shrink or grow with how widely they were played, and each one shifts to where its rules stood then.",
+    world: "<b>Step 1.</b> The same sports on the globe. Each dot sits where that sport was invented or first written down, and the tint shows which family of games is biggest locally. <b>Tap a place</b> to blend what gets played there. Dotted lines run back to where each ingredient came from. Drag the year back to see what was played there then, and how.",
   };
   function mapSize() { const w = map.clientWidth, h = isW() ? Math.round(w / GEO.ASPECT) : Math.round(Math.min(w * 1.06, window.innerHeight * 0.62)), d = window.devicePixelRatio || 1; map.style.height = h + "px"; map.width = w * d; map.height = h * d; mc.setTransform(d, 0, 0, d, 0, 0); return [w, h]; }
   const toS = (x, y, w, h) => [w / 2 + (x - st.vx) * w * st.zoom, h / 2 + (y - st.vy) * h * st.zoom];
   const toW = (sx, sy, w, h) => [st.vx + (sx - w / 2) / (w * st.zoom), st.vy + (sy - h / 2) / (h * st.zoom)];
-  const rOf = s => isW() ? (2 + s.pop * 0.9) * Math.min(2, Math.pow(st.zoom, 0.35)) : (3 + s.pop * 1.5) * Math.sqrt(st.zoom);
+  const live = id => existsAt(id, st.year);
+  const popV = s => Math.max(0.6, Math.min(5, st.popNow[s.id] || 0));
+  const rOf = s => isW() ? (2 + popV(s) * 0.9) * Math.min(2, Math.pow(st.zoom, 0.35)) : (3 + popV(s) * 1.5) * Math.sqrt(st.zoom);
   function buildRegions() {
     const N = 56, cv = document.createElement("canvas"); cv.width = cv.height = N; const c = cv.getContext("2d"), im = c.createImageData(N, N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const v = formVotes(blendAt((i + 0.5) / N, (j + 0.5) / N, st.pos, cfg)); let bf = null, bv = 0; for (const f in v) if (v[f] > bv) { bv = v[f]; bf = f; }
+      const v = formVotes(blendAt((i + 0.5) / N, (j + 0.5) / N, st.posT, cfg, st.era.pop), st.era.genes); let bf = null, bv = 0; for (const f in v) if (v[f] > bv) { bv = v[f]; bf = f; }
+      if (!bf) continue;
       const col = FORMCOL[bf], o = (j * N + i) * 4; im.data[o] = parseInt(col.slice(1, 3), 16); im.data[o + 1] = parseInt(col.slice(3, 5), 16); im.data[o + 2] = parseInt(col.slice(5, 7), 16); im.data[o + 3] = 26 + 46 * Math.max(0, (bv - 0.4) / 0.6);
     }
     c.putImageData(im, 0, 0); regionCv = cv;
@@ -56,7 +94,7 @@
     const k = w * st.zoom / 1000, o = toS(0, 0, w, h);
     mc.save(); mc.translate(o[0], o[1]); mc.scale(k, k);
     mc.fillStyle = "#f6f0df"; mc.fill(landPath, "evenodd");
-    if ($("tRegions").checked) { if (!tintCv) tintCv = GEO.tint(id => FAMILIES[SPORT[id].fam].c); mc.save(); mc.clip(landPath, "evenodd"); mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = "high"; mc.drawImage(tintCv, 0, 0, 1000, 1000 / GEO.ASPECT); mc.restore(); }
+    if ($("tRegions").checked) { if (!st.tintCv) { st.tintCv = GEO.tint(id => FAMILIES[SPORT[id].fam].c, st.year); st.tintY = st.year; } mc.save(); mc.clip(landPath, "evenodd"); mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = "high"; mc.drawImage(st.tintCv, 0, 0, 1000, 1000 / GEO.ASPECT); mc.restore(); }
     mc.strokeStyle = "rgba(28,42,58,.45)"; mc.lineWidth = 0.55 / k; mc.lineJoin = "round"; mc.stroke(landPath);
     mc.restore();
   }
@@ -64,14 +102,14 @@
   function screenPos(w, h) {
     const SP = {};
     if (!isW()) { SPORTS.forEach(s => SP[s.id] = toS(st.pos[s.id][0], st.pos[s.id][1], w, h)); return SP; }
-    const maxD = 4 + 5 * st.zoom, P0 = {}, n = SPORTS.length;
-    SPORTS.forEach((s, i) => { const q = GEO.pos[s.id], p = toS(q[0], q[1], w, h); P0[s.id] = p; SP[s.id] = [p[0] + Math.cos(i * 2.4) * 0.6, p[1] + Math.sin(i * 2.4) * 0.6]; });
+    const maxD = 4 + 5 * st.zoom, P0 = {}, L = SPORTS.filter(s => live(s.id)), n = L.length;
+    L.forEach((s, i) => { const q = GEO.pos[s.id], p = toS(q[0], q[1], w, h); P0[s.id] = p; SP[s.id] = [p[0] + Math.cos(i * 2.4) * 0.6, p[1] + Math.sin(i * 2.4) * 0.6]; });
     for (let it = 0; it < 40; it++) {
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-        const a = SP[SPORTS[i].id], b = SP[SPORTS[j].id], dx = a[0] - b[0], dy = a[1] - b[1], d = Math.hypot(dx, dy) || 0.01, m = rOf(SPORTS[i]) + rOf(SPORTS[j]) + 1;
+        const a = SP[L[i].id], b = SP[L[j].id], dx = a[0] - b[0], dy = a[1] - b[1], d = Math.hypot(dx, dy) || 0.01, m = rOf(L[i]) + rOf(L[j]) + 1;
         if (d < m) { const push = (m - d) / 2; a[0] += dx / d * push; a[1] += dy / d * push; b[0] -= dx / d * push; b[1] -= dy / d * push; }
       }
-      SPORTS.forEach(s => { const p = SP[s.id], o = P0[s.id], dx = p[0] - o[0], dy = p[1] - o[1], d = Math.hypot(dx, dy); if (d > maxD) { p[0] = o[0] + dx / d * maxD; p[1] = o[1] + dy / d * maxD; } });
+      L.forEach(s => { const p = SP[s.id], o = P0[s.id], dx = p[0] - o[0], dy = p[1] - o[1], d = Math.hypot(dx, dy); if (d > maxD) { p[0] = o[0] + dx / d * maxD; p[1] = o[1] + dy / d * maxD; } });
     }
     return SP;
   }
@@ -82,14 +120,16 @@
     else if ($("tRegions").checked) {
       if (!regionCv) buildRegions();
       const a = toS(0, 0, w, h), b = toS(1, 1, w, h); mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = "high"; mc.drawImage(regionCv, a[0], a[1], b[0] - a[0], b[1] - a[1]);
-      const cen = {}; SPORTS.forEach(s => { const f = s.g.form, c = cen[f] || (cen[f] = [0, 0, 0]); c[0] += st.pos[s.id][0]; c[1] += st.pos[s.id][1]; c[2]++; });
-      const c2 = {}; SPORTS.forEach(s => { const f = s.g.form, m = cen[f], q = st.pos[s.id]; if (Math.hypot(q[0] - m[0] / m[2], q[1] - m[1] / m[2]) < 0.22) { const c = c2[f] || (c2[f] = [0, 0, 0]); c[0] += q[0]; c[1] += q[1]; c[2]++; } }); for (const f in c2) cen[f] = c2[f];
+      const LS = SPORTS.filter(s => live(s.id)), fm = s => st.era.genes(s.id).form;
+      const cen = {}; LS.forEach(s => { const f = fm(s), c = cen[f] || (cen[f] = [0, 0, 0]); c[0] += st.pos[s.id][0]; c[1] += st.pos[s.id][1]; c[2]++; });
+      const c2 = {}; LS.forEach(s => { const f = fm(s), m = cen[f], q = st.pos[s.id]; if (Math.hypot(q[0] - m[0] / m[2], q[1] - m[1] / m[2]) < 0.22) { const c = c2[f] || (c2[f] = [0, 0, 0]); c[0] += q[0]; c[1] += q[1]; c[2]++; } }); for (const f in c2) cen[f] = c2[f];
       mc.textAlign = "center"; mc.font = "800 " + Math.round(15 * Math.sqrt(z)) + "px 'Avenir Next Condensed','Arial Narrow',sans-serif";
       for (const f in cen) { const p = toS(cen[f][0] / cen[f][2], cen[f][1] / cen[f][2], w, h); mc.fillStyle = FORMCOL[f] + "66"; mc.fillText(FORMNAME[f].toUpperCase().split("").join("\u200a"), p[0], p[1] + 5); }
     }
     if ($("tLines").checked) {
       const ah = W ? 3.5 + Math.min(3.5, z) : 7;
       SPORTS.forEach(s => s.parents.forEach(pid => {
+        if (!live(s.id) || !live(pid)) return;
         const a = P(pid), b = P(s.id); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 4) return;
         const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.12, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.12;
         mc.strokeStyle = FAMILIES[s.fam].c + "aa"; mc.lineWidth = W ? 1.1 : 1.4; mc.beginPath(); mc.moveTo(a[0], a[1]); mc.quadraticCurveTo(mx, my, b[0], b[1]); mc.stroke();
@@ -101,12 +141,15 @@
     rec.forEach(t => { const p = P(t.id); mc.strokeStyle = "rgba(28,42,58,.8)"; mc.lineWidth = 1 + t.w * (W ? 4 : 7); mc.setLineDash([2, 4]); mc.beginPath(); mc.moveTo(pin[0], pin[1]); mc.lineTo(p[0], p[1]); mc.stroke(); mc.setLineDash([]); });
     const inRec = {}; rec.forEach(t => inRec[t.id] = t.w);
     const order = SPORTS.slice().sort((a, b) => (inRec[a.id] ? 9 : 0) + a.pop - ((inRec[b.id] ? 9 : 0) + b.pop)), boxes = [];
-    order.forEach(s => { const p = P(s.id), r = rOf(s); mc.fillStyle = FAMILIES[s.fam].c; mc.strokeStyle = "#1c2a3a"; mc.lineWidth = inRec[s.id] ? (W ? 2.2 : 3) : (W ? 0.9 : 1.3); mc.beginPath(); mc.arc(p[0], p[1], r, 0, 7); mc.fill(); mc.stroke(); if (st.picked === s.id) { mc.strokeStyle = "#d2452e"; mc.lineWidth = 2.5; mc.beginPath(); mc.arc(p[0], p[1], r + 4, 0, 7); mc.stroke(); } });
+    // not yet played (or no longer): a ghost on the rules map, nothing on the globe
+    if (!W) SPORTS.forEach(s => { if (live(s.id)) return; const p = P(s.id), r = 3 * Math.sqrt(z); mc.setLineDash([2, 2]); mc.strokeStyle = FAMILIES[s.fam].c + "99"; mc.lineWidth = 1.2; mc.beginPath(); mc.arc(p[0], p[1], r, 0, 7); mc.stroke(); mc.setLineDash([]); if (st.picked === s.id) { mc.strokeStyle = "#d2452e"; mc.lineWidth = 2.5; mc.beginPath(); mc.arc(p[0], p[1], r + 4, 0, 7); mc.stroke(); } });
+    order.forEach(s => { if (!live(s.id)) return; const p = P(s.id), r = rOf(s); mc.fillStyle = FAMILIES[s.fam].c; mc.strokeStyle = "#1c2a3a"; mc.lineWidth = inRec[s.id] ? (W ? 2.2 : 3) : (W ? 0.9 : 1.3); mc.beginPath(); mc.arc(p[0], p[1], r, 0, 7); mc.fill(); mc.stroke(); if (st.picked === s.id) { mc.strokeStyle = "#d2452e"; mc.lineWidth = 2.5; mc.beginPath(); mc.arc(p[0], p[1], r + 4, 0, 7); mc.stroke(); } });
     // names, most popular first, skipping any that would collide
     const all = $("tAll").checked, fs = W ? 10.5 : 11.5 + (z > 1 ? 1 : 0);
     const lab = SPORTS.slice().sort((a, b) => (inRec[b.id] ? 9 : 0) + b.pop - ((inRec[a.id] ? 9 : 0) + a.pop));
     lab.forEach(s => {
-      const p = P(s.id), r = rOf(s), strong = inRec[s.id] || st.picked === s.id;
+      const p = P(s.id), r = live(s.id) ? rOf(s) : 3 * Math.sqrt(z), strong = inRec[s.id] || st.picked === s.id;
+      if (!p || (!live(s.id) && !all && st.picked !== s.id)) return;
       if (W && z < 2.5 && !strong && !all) return;
       if (p[0] < -40 || p[0] > w + 40 || p[1] < -10 || p[1] > h + 10) return;
       mc.font = (strong ? "800 " : "600 ") + fs + "px 'Avenir Next Condensed','Arial Narrow',sans-serif";
@@ -116,7 +159,7 @@
       boxes.push(bx); mc.textAlign = "left"; const ty = bx[1] + fs * 0.95;
       if (strong) { mc.fillStyle = "rgba(251,247,234,.92)"; mc.fillRect(bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]); }
       else { mc.strokeStyle = "rgba(251,247,234,.9)"; mc.lineWidth = 3; mc.strokeText(s.name, x, ty); }
-      mc.fillStyle = "#1c2a3a"; mc.fillText(s.name, x, ty);
+      mc.fillStyle = live(s.id) ? "#1c2a3a" : "#8a857a"; mc.fillText(s.name, x, ty);
     });
     // the pin
     mc.strokeStyle = "#1c2a3a"; mc.lineWidth = 3; mc.beginPath(); mc.arc(pin[0], pin[1], 11, 0, 7); mc.stroke(); mc.strokeStyle = "#d2452e"; mc.lineWidth = 2; mc.beginPath(); mc.arc(pin[0], pin[1], 11, 0, 7); mc.moveTo(pin[0] - 17, pin[1]); mc.lineTo(pin[0] - 5, pin[1]); mc.moveTo(pin[0] + 5, pin[1]); mc.lineTo(pin[0] + 17, pin[1]); mc.moveTo(pin[0], pin[1] - 17); mc.lineTo(pin[0], pin[1] - 5); mc.moveTo(pin[0], pin[1] + 5); mc.lineTo(pin[0], pin[1] + 17); mc.stroke();
@@ -124,18 +167,25 @@
   }
   function renderHere() {
     const S = st.S, f = S.genes.form.v, pure = S.recipe.length === 1 || S.recipe[0].w > 0.9;
-    const kind = isW() ? (st.place.country ? "What gets played in " + GEO.nice(st.place.country) : "Open water: the sea, plus what reaches here from land") : (pure ? "You are standing on a real sport" : "A sport nobody plays");
+    const past = st.year !== NOW, when = past ? " in " + yearText(st.year) : "";
+    const kind = isW() ? (st.place.country ? (past ? "What was played in " : "What gets played in ") + GEO.nice(st.place.country) + when : "Open water: the sea, plus what reaches here from land" + when) : (pure ? "You are standing on a real sport" + (past ? ", as played" + when : "") : (past ? "A sport nobody played" + when : "A sport nobody plays"));
     $("here").innerHTML = `<div class="kind">${esc(kind)} · ${esc(GENE.form.opts[f][0])} game</div><div class="nm">${esc(S.name)}</div>
       <div class="bar">${S.recipe.map(t => `<span style="width:${t.w * 100}%;background:${donorCol(t.id)}"></span>`).join("")}</div>
       <div class="chips">${S.recipe.map(t => chip(t.id, Math.round(t.w * 100) + "%")).join("")}</div>`;
     const c = $("sportcard"), s = st.picked && SPORT[st.picked];
-    if (s) { c.hidden = false; c.innerHTML = `<b class="t">${esc(s.name)}</b> <span class="meta">${esc(s.yl)} · ${esc(s.place)} · ${esc(FAMILIES[s.fam].n)}</span><br>${esc(s.note)}${isW() && ORIGIN_NOTE[s.id] ? " " + esc(ORIGIN_NOTE[s.id]) : ""}${s.parents.length ? `<div class="chips">Borrowed from ${s.parents.map(p => chip(p)).join("")}</div>` : ""}`; } else c.hidden = true;
+    if (s) {
+      const Y = st.year, alive = existsAt(s.id, Y), E = eraOf(s.id, Y), diff = Object.keys(E.notes);
+      let then = "";
+      if (!alive) then = `<p class="then"><b>${Y < startOf(s.id) ? "Not yet played in " + esc(yearText(Y)) : "Not being played in " + esc(yearText(Y))}.</b>${Y < startOf(s.id) ? " First played " + esc(yearText(startOf(s.id))) + "." : ""}</p>`;
+      else if (diff.length) then = `<p class="then"><b>As played in ${esc(yearText(Y))}:</b> ${diff.map(k => esc(GENE[k].label.toLowerCase()) + ": " + esc(GENE[k].num ? E.g[k] : GENE[k].opts[E.g[k]][0].toLowerCase())).join("; ")}.</p>`;
+      c.hidden = false; c.innerHTML = `<b class="t">${esc(s.name)}</b> <span class="meta">${esc(s.yl)} · ${esc(s.place)} · ${esc(FAMILIES[s.fam].n)}</span><br>${esc(s.note)}${isW() && ORIGIN_NOTE[s.id] ? " " + esc(ORIGIN_NOTE[s.id]) : ""}${then}${s.parents.length ? `<div class="chips">Borrowed from ${s.parents.map(p => chip(p)).join("")}</div>` : ""}`;
+    } else c.hidden = true;
   }
   let dragging = false;
   function pinFrom(e, tap) {
     const r = map.getBoundingClientRect(), w = r.width, h = r.height, sx = e.clientX - r.left, sy = e.clientY - r.top, [x, y] = toW(sx, sy, w, h);
     st.pin.x = Math.max(0, Math.min(1, x)); st.pin.y = Math.max(0, Math.min(1, y));
-    if (tap) { st.picked = null; let bd = 16; for (const id in st.scr) { const p = st.scr[id], d = Math.hypot(p[0] - sx, p[1] - sy); if (d < bd) { bd = d; st.picked = id; } } if (st.picked && !isW()) { st.pin.x = st.pos[st.picked][0]; st.pin.y = st.pos[st.picked][1]; } }
+    if (tap) { st.picked = null; let bd = 16; for (const id in st.scr) { if (isW() && !live(id)) continue; const p = st.scr[id], d = Math.hypot(p[0] - sx, p[1] - sy); if (d < bd) { bd = d; st.picked = id; } } if (st.picked && !isW() && live(st.picked)) { st.pin.x = st.posT[st.picked][0]; st.pin.y = st.posT[st.picked][1]; } }
     st.reroll = 0; regen(); drawMap();
   }
   map.addEventListener("pointerdown", e => { dragging = true; map.setPointerCapture(e.pointerId); pinFrom(e, true); });
@@ -148,18 +198,25 @@
   $("zin").onclick = () => zoomBy(1); $("zout").onclick = () => zoomBy(-1);
   ["tLines", "tRegions", "tAll"].forEach(id => $(id).onchange = drawMap);
   function modeUI() { document.querySelectorAll("#modeseg button").forEach(b => b.classList.toggle("on", b.dataset.m === st.mode)); $("maplede").innerHTML = LEDE[st.mode]; }
-  function setMode(m) { if (m === st.mode) return; st.mode = m; st.pin = st.pins[m]; st.zoom = 1; st.vx = st.vy = 0.5; st.picked = null; st.reroll = 0; modeUI(); regen(); drawMap(); }
+  function setMode(m) { if (m === st.mode) return; st.mode = m; st.pin = st.pins[m]; st.zoom = 1; st.vx = st.vy = 0.5; st.picked = null; st.reroll = 0; if (m === "world" && st.tintY !== st.year) st.tintCv = null; if (m === "space") { st.pos = st.posT; regionCv = null; } modeUI(); regen(); drawMap(); }
+  $("yr").addEventListener("input", e => setYear(sliderToYear(+e.target.value), false));
+  $("yr").addEventListener("change", e => setYear(sliderToYear(+e.target.value), true));
+  $("eras").innerHTML = ERAS.map(([y, n]) => `<button data-y="${y}"><b>${esc(y === NOW ? "Now" : yearText(y))}</b> ${esc(n)}</button>`).join("");
+  document.querySelectorAll("#eras button").forEach(b => b.onclick = () => { setYear(+b.dataset.y, true); yearUI(); });
   document.querySelectorAll("#modeseg button").forEach(b => b.onclick = () => setMode(b.dataset.m));
 
   // ---------- step 2: the rulebook ----------
   function ruleSrc(k) {
     const G = st.S.genes[k], gd = GENE[k], opt = gd.num ? null : gd.opts[G.v], tag = opt ? TAGS[opt[1]] : null;
-    const who = G.donor === "committee" ? "amended by the committee" : G.donor === "you" ? "spliced in by you" : (G.blend ? "an average; nearest is " : "from ") + esc(SPORT[G.donor].name.toLowerCase());
-    return `<div class="src"><i style="width:9px;height:9px;border-radius:50%;background:${donorCol(G.donor)};display:inline-block;border:1px solid #1c2a3a"></i>${who}${tag ? `<span class="tagp" style="background:${tag.c}">${tag.n}</span>` : ""}</div>` + (opt && opt[2] ? `<details class="why"><summary>Why this rule exists</summary><p>${esc(opt[2])}</p></details>` : "");
+    const Y = st.S.year != null ? st.S.year : NOW, then = G.hist && SPORT[G.donor] ? " as played in " + esc(yearText(Y)) : "";
+    const who = G.donor === "committee" ? "amended by the committee" : G.donor === "you" ? "spliced in by you" : (G.blend ? "an average; nearest is " : "from ") + esc(SPORT[G.donor].name.toLowerCase()) + then;
+    const why = (G.hist ? `<p class="hist"><b>In ${esc(yearText(Y))}.</b> ${esc(G.hist)}</p>` : "") + (opt && opt[2] ? `<p>${esc(opt[2])}</p>` : "");
+    return `<div class="src"><i style="width:9px;height:9px;border-radius:50%;background:${donorCol(G.donor)};display:inline-block;border:1px solid #1c2a3a"></i>${who}${tag ? `<span class="tagp" style="background:${tag.c}">${tag.n}</span>` : ""}</div>` + (why ? `<details class="why"${G.hist ? " open" : ""}><summary>${G.hist ? "Then and now" : "Why this rule exists"}</summary>${why}</details>` : "");
   }
   function renderRules() {
     const S = st.S, rb = st.rb, f = S.genes.form.v;
-    let h = `<div class="rb-sub">Step 2 · the laws of</div><div class="rb-name">${esc(S.name)}</div><div class="chips">${S.recipe.map(t => chip(t.id, Math.round(t.w * 100) + "%")).join("")}</div>`;
+    const Yr = S.year != null ? S.year : NOW, whereW = st.mode === "world" && st.place && st.place.country ? " in " + GEO.nice(st.place.country) : "";
+    let h = `<div class="rb-sub">Step 2 · the laws of</div><div class="rb-name">${esc(S.name)}</div>${Yr !== NOW ? `<div class="rb-when">as it might have been played${esc(whereW)} in ${esc(yearText(Yr))}</div>` : whereW ? `<div class="rb-when">as it might be played${esc(whereW)} today</div>` : ""}<div class="chips">${S.recipe.map(t => chip(t.id, Math.round(t.w * 100) + "%")).join("")}</div>`;
     h += `<div class="goal"><div class="l">The object of the game</div><p>${esc(rb.goal)}</p></div><p class="eff">${esc(rb.eff)}</p>`;
     h += `<div style="margin-top:8px"><b style="font:800 13px var(--disp);letter-spacing:.08em;text-transform:uppercase">${esc(GENE.form.opts[f][0])} game</b>${ruleSrc("form")}</div>`;
     rb.secs.forEach(s => { if (!s.rules.length) return; h += `<h3>${esc(s.title)}</h3><ol class="rules">` + s.rules.map(r => `<li id="rule-${r.k}"><span class="n">${r.n}</span><span class="tx">${esc(r.text)}</span>${ruleSrc(r.k)}</li>`).join("") + `</ol>`; });
@@ -271,6 +328,15 @@
 <p>The second view puts the same sports on the globe. A dot marks where a sport was invented, codified or first recorded, so the lineage lines become routes: rugby crossing to New Haven, cricket pads reaching Winnipeg, a Montevideo gym shrinking soccer to a basketball court. England is crowded because the Victorians wrote everything down first, not because they invented play.</p>
 <p>Tap a place and the blend comes from what is played there now. Each sport has a set of soft-edged hotspots with a strength from 0 to 10, where 10 means it is the dominant sport of that place, plus a small worldwide base for the truly global ones. The strongest few at the tapped point become the recipe. Out at sea, swimming, water polo and diving get a boost, because something has to.</p>
 <p>Those strengths are my own estimates, cross-checked against published lists of each country's most popular and national sports. They are a sketch of the pattern (cricket across South Asia, baseball around the Caribbean and East Asia, basketball in the Philippines and Lithuania, archery in Bhutan, wrestling in Mongolia and Senegal), not survey data, and they blur at borders.</p>
+<h3>Going back in time</h3>
+<p>The year slider changes three things at once.</p>
+<ul>
+<li><b>What exists.</b> Each sport is in play from the year it was first played (or, for very old ones, first recorded) and, for a few, only until it faded. Before 1500 BCE there is little but archery and wrestling. The Mesoamerican ballgame arrives around 1400 BCE, Olympic running, wrestling and boxing in the 700s BCE, cuju under the Han, mob football and real tennis in the Middle Ages, and then the Victorian burst.</li>
+<li><b>Where it is played, and how much.</b> Each hotspot on the world map has a year it took hold (and sometimes a year it faded). Where I had no date, the sport spreads outward from its birthplace at the speed of its age: about 15 km a year before 1500, 60 with ocean sailing, 400 with steamships and empire. On the rules map, a dot's size is how much of the world it occupied that year compared with today.</li>
+<li><b>How it was played.</b> A real sport is not one fixed thing. In 1864 soccer had rugby's offside law and no goalkeeper; until 1901 basketball had no dribble and nine a side; until 1906 gridiron had no forward pass; boxing was bare-knuckle until 1867 and fought in leather thongs at Olympia; referees wore bow ties until 1921. About sixty such changes are built in, and blends inherit the period version. On the rules map the dots drift as their rules change: early soccer sits close to rugby.</li>
+</ul>
+<p>This is the clearest test of arbitrariness on the page. The same named sport, a few decades apart, would land in different places on the map.</p>
+<p>Caveats specific to time: a sport's period rules are applied worldwide, so 1000 CE wrestling is one thing everywhere; arrival dates are rounded and many are estimates; folk games before codification are represented only where a dataset sport stands in for them (mob football, lacrosse, sepak raga), so most of the world's traditional games are missing, and pre-modern Africa, Australia and the Pacific in particular look emptier than they were.</p>
 <h3>Caveats</h3>
 <p>The trait scores are one person's reading of each rulebook, simplified to a single value per trait; real sports are messier (rugby has a keeper of sorts, cricket has several ways of ending). Lines on the map mean “borrowed rules or equipment from,” on the historical record, not strict descent. Origin stories marked as stories are stories. The matches are cartoons that obey the generated rules, not simulations of how the sport would really be played.</p>
 <h3>Sources</h3>
@@ -289,6 +355,6 @@
   $("reroll").onclick = reroll; $("reroll2").onclick = reroll;
   let rz = 0; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (st.panel === "map") drawMap(); if (st.panel === "kit") renderKit(); if (st.panel === "match") sizeMatch(); }, 120); });
 
-  readHash(); relayout(); modeUI(); regen(); drawMap();
+  readHash(); setEra(); relayout(); modeUI(); yearUI(); regen(); drawMap();
   window.MEGA = { st, show, regen, cfg, setMode, drawMap };
 })();

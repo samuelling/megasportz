@@ -32,6 +32,11 @@
     </div>
     <div class="zoom"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button></div>
   </div>
+  <div class="timebar">
+    <div class="yrrow"><span class="yrl" id="yrlabel">Today</span><span class="yri" id="yrinfo"></span></div>
+    <input type="range" id="yr" min="0" max="1000" step="1" value="1000" aria-label="Year">
+    <div class="eras" id="eras"></div>
+  </div>
   <div class="mapwrap">
     <canvas id="map"></canvas>
   </div>
@@ -91,6 +96,7 @@
 <footer><p>MEGAsportz · 62 real sports, 27 inheritable traits, one committee</p></footer>
 
 <script src="data.js"></script>
+<script src="time.js"></script>
 <script src="gen.js"></script>
 <script src="world.js"></script>
 <script src="geo.js"></script>

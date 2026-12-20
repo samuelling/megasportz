@@ -26,9 +26,9 @@ function sportDist(a, b, cfg) {
 }
 
 // Classical MDS, refined with SMACOF, then nudged so no two dots sit on top of each other.
-function layoutMap(cfg) {
-  const n = SPORTS.length, D = [];
-  for (let i = 0; i < n; i++) { D[i] = []; for (let j = 0; j < n; j++) D[i][j] = i === j ? 0 : sportDist(SPORTS[i], SPORTS[j], cfg); }
+function layoutMap(cfg, list) {
+  const L = list || SPORTS, n = L.length, D = [];
+  for (let i = 0; i < n; i++) { D[i] = []; for (let j = 0; j < n; j++) D[i][j] = i === j ? 0 : sportDist(L[i], L[j], cfg); }
   const D2 = D.map(r => r.map(v => v * v));
   const rm = D2.map(r => r.reduce((a, b) => a + b, 0) / n), tm = rm.reduce((a, b) => a + b, 0) / n;
   const B = D2.map((r, i) => r.map((v, j) => -0.5 * (v - rm[i] - rm[j] + tm)));
@@ -44,7 +44,7 @@ function layoutMap(cfg) {
     }
     vecs.push({ v, lam });
   }
-  let X = SPORTS.map((_, i) => [vecs[0].v[i] * Math.sqrt(vecs[0].lam), vecs[1].v[i] * Math.sqrt(vecs[1].lam)]);
+  let X = L.map((_, i) => [vecs[0].v[i] * Math.sqrt(vecs[0].lam), vecs[1].v[i] * Math.sqrt(vecs[1].lam)]);
   for (let it = 0; it < 150; it++) {
     const Y = X.map(() => [0, 0]);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) {
@@ -54,7 +54,7 @@ function layoutMap(cfg) {
     X = Y.map(p => [p[0] / n, p[1] / n]);
   }
   // orient: soccer to the left, sumo toward the bottom, so the map does not flip between sessions
-  const si = SPORTS.findIndex(s => s.id === "soccer"), ti = SPORTS.findIndex(s => s.id === "sumo");
+  const si = L.findIndex(s => s.id === "soccer"), ti = L.findIndex(s => s.id === "sumo");
   const mx = X.reduce((a, p) => a + p[0], 0) / n, my = X.reduce((a, p) => a + p[1], 0) / n;
   if (X[si][0] > mx) X.forEach(p => p[0] = -p[0]);
   if (X[ti][1] < my) X.forEach(p => p[1] = -p[1]);
@@ -67,7 +67,7 @@ function layoutMap(cfg) {
   for (let it = 0; it < 260; it++) {
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       let dx = X[i][0] - X[j][0], dy = X[i][1] - X[j][1], d = Math.hypot(dx, dy);
-      const minD = 0.044 + 0.0035 * (SPORTS[i].pop + SPORTS[j].pop);
+      const minD = 0.044 + 0.0035 * (L[i].pop + L[j].pop);
       if (d < minD) {
         if (d < 1e-6) { dx = Math.cos(i * 2.4 + j); dy = Math.sin(i * 2.4 + j); d = 1; }
         const push = (minD - d) / 2 * 0.6;
@@ -76,44 +76,63 @@ function layoutMap(cfg) {
     }
   }
   norm();
-  const pos = {}; SPORTS.forEach((s, i) => pos[s.id] = X[i]);
+  const pos = {}; L.forEach((s, i) => pos[s.id] = X[i]);
   return pos;
 }
+// Rotate, reflect and scale a layout onto a reference so that it does not spin or flip between years.
+function alignTo(pos, ref) {
+  const ids = Object.keys(pos); let ax = 0, ay = 0, bx = 0, by = 0;
+  ids.forEach(id => { ax += pos[id][0]; ay += pos[id][1]; bx += ref[id][0]; by += ref[id][1]; }); const n = ids.length; ax /= n; ay /= n; bx /= n; by /= n;
+  let best = null;
+  for (const refl of [1, -1]) {
+    let sxx = 0, sxy = 0, syx = 0, syy = 0, ss = 0;
+    ids.forEach(id => { const x = pos[id][0] - ax, y = (pos[id][1] - ay) * refl, u = ref[id][0] - bx, v = ref[id][1] - by; sxx += x * u; sxy += x * v; syx += y * u; syy += y * v; ss += x * x + y * y; });
+    const th = Math.atan2(sxy - syx, sxx + syy), c = Math.cos(th), s = Math.sin(th), k = ((sxx + syy) * c + (sxy - syx) * s) / ss;
+    let err = 0; const out = {};
+    ids.forEach(id => { const x = pos[id][0] - ax, y = (pos[id][1] - ay) * refl, X = bx + k * (x * c - y * s), Y = by + k * (x * s + y * c); out[id] = [Math.max(0.03, Math.min(0.97, X)), Math.max(0.03, Math.min(0.97, Y))]; err += (X - ref[id][0]) ** 2 + (Y - ref[id][1]) ** 2; });
+    if (!best || err < best.err) best = { err, out };
+  }
+  return best.out;
+}
 
-function blendAt(px, py, pos, cfg) {
-  let arr = SPORTS.map(s => { const p = pos[s.id], d = Math.hypot(px - p[0], py - p[1]); return { id: s.id, w: Math.pow(s.pop, cfg.pull) / Math.pow(d * d + 0.0003, cfg.sharp) }; });
+function blendAt(px, py, pos, cfg, popOf) {
+  let arr = [];
+  SPORTS.forEach(s => { const pp = popOf ? popOf(s.id) : s.pop; if (!(pp > 0)) return; const p = pos[s.id], d = Math.hypot(px - p[0], py - p[1]); arr.push({ id: s.id, w: Math.pow(pp, cfg.pull) / Math.pow(d * d + 0.0003, cfg.sharp) }); });
   arr.sort((a, b) => b.w - a.w); arr = arr.slice(0, cfg.k);
   let sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
   arr = arr.filter(t => t.w >= 0.04); sum = arr.reduce((a, t) => a + t.w, 0); arr.forEach(t => t.w /= sum);
   return arr;
 }
-function formVotes(recipe) { const v = {}; recipe.forEach(t => { const f = SPORT[t.id].g.form; v[f] = (v[f] || 0) + t.w; }); return v; }
+function formVotes(recipe, GG) { const v = {}; recipe.forEach(t => { const f = (GG ? GG(t.id) : SPORT[t.id].g).form; v[f] = (v[f] || 0) + t.w; }); return v; }
 
 const ON = { big: "ball", oval: "ball", hard: "ball", hollow: "ball", shut: "shuttle", puck: "puck", disc: "disc", stone: "stone", dart: "dart", none: "body" };
 // ordered round the colour wheel, so two picks several steps apart never look alike
 const PALETTE = [["#c8362b", "#f4efe2"], ["#d9622b", "#1c2a3a"], ["#8c1f3f", "#9fd0e8"], ["#e2a21f", "#1c2a3a"], ["#f4efe2", "#c8362b"], ["#3c4b2a", "#d9622b"], ["#1d7a4c", "#f2d24b"], ["#0f7d86", "#f4efe2"], ["#6fb3d9", "#1c2a3a"], ["#1f4e8c", "#f4efe2"], ["#5a3b8c", "#f4efe2"], ["#111418", "#e2a21f"]];
 const PATTERNS = ["plain", "hoops", "stripes", "sash", "plain", "halves"];
 
-function generate(px, py, reroll, pos, cfg, overrides, recipeIn) {
-  const recipe = recipeIn || blendAt(px, py, pos, cfg);
+// era (optional): { year, genes(id) -> that sport's genes in that year, note(id, gene) -> why it differed, pop(id) -> weight }
+function generate(px, py, reroll, pos, cfg, overrides, recipeIn, era) {
+  const GG = era ? era.genes : (id => SPORT[id].g), NOTE = era ? era.note : (() => null);
+  const recipe = recipeIn || blendAt(px, py, pos, cfg, era && era.pop);
   const seed = hashStr(px.toFixed(3) + "," + py.toFixed(3) + "," + reroll);
   const R = mulberry32(seed);
   const pick = () => { const r = R(); let acc = 0; for (const t of recipe) { acc += t.w; if (r <= acc) return t.id; } return recipe[0].id; };
   const genes = {};
-  const votes = formVotes(recipe);
+  const votes = formVotes(recipe, GG);
   const form = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
-  genes.form = { v: form, donor: recipe.find(t => SPORT[t.id].g.form === form).id };
+  const fd = recipe.find(t => GG(t.id).form === form).id;
+  genes.form = { v: form, donor: fd, hist: NOTE(fd, "form") };
   for (const G of GENES) {
     if (G.k === "form") continue;
     if (G.num) {
-      let lg = 0; recipe.forEach(t => lg += t.w * Math.log(SPORT[t.id].g[G.k]));
+      let lg = 0; recipe.forEach(t => lg += t.w * Math.log(GG(t.id)[G.k]));
       const v = Math.max(1, Math.round(Math.exp(lg)));
-      const near = recipe.slice().sort((a, b) => Math.abs(Math.log(SPORT[a.id].g[G.k] / v)) - Math.abs(Math.log(SPORT[b.id].g[G.k] / v)))[0].id;
-      genes[G.k] = { v, donor: near, blend: recipe.length > 1 && SPORT[near].g[G.k] !== v };
-    } else { const d = pick(); genes[G.k] = { v: SPORT[d].g[G.k], donor: d }; }
+      const near = recipe.slice().sort((a, b) => Math.abs(Math.log(GG(a.id)[G.k] / v)) - Math.abs(Math.log(GG(b.id)[G.k] / v)))[0].id;
+      genes[G.k] = { v, donor: near, blend: recipe.length > 1 && GG(near)[G.k] !== v, hist: NOTE(near, G.k) };
+    } else { const d = pick(); genes[G.k] = { v: GG(d)[G.k], donor: d, hist: NOTE(d, G.k) }; }
   }
   if (overrides) for (const k in overrides) if (genes[k]) genes[k] = { v: GENE[k].num ? +overrides[k] : overrides[k], donor: "you" };
-  const patches = amend(genes, recipe);
+  const patches = amend(genes, recipe, GG);
   // name
   let name;
   const A = SPORT[recipe[0].id];
@@ -130,14 +149,15 @@ function generate(px, py, reroll, pos, cfg, overrides, recipeIn) {
   if (cg === "whites") { look.home = ["#f4f1e6", look.home[0]]; look.away = ["#f4f1e6", look.away[0]]; look.pat = ["plain", "plain"]; }
   if (cg === "corners") { look.home = ["#c8362b", "#f4efe2"]; look.away = ["#1f4e8c", "#f4efe2"]; look.pat = ["plain", "plain"]; }
   if (cg === "silks") look.pat = ["diamonds", "hoops"];
-  return { px, py, reroll, seed, recipe, genes, patches, name, look, votes };
+  return { px, py, reroll, seed, recipe, genes, patches, name, look, votes, year: era ? era.year : null };
 }
 
 // The committee: make the blend physically possible, and note every change.
-function amend(G, recipe) {
+function amend(G, recipe, GG) {
+  GG = GG || (id => SPORT[id].g);
   const P = [];
   const set = (k, v, why, tag) => { if (G[k].v === v) return; P.push({ k, from: G[k].v, to: v, why, tag: tag || "P" }); G[k] = { v, donor: "committee" }; };
-  const borrow = (k, ok, dflt) => { for (const t of recipe) { const v = SPORT[t.id].g[k]; if (ok(v)) return { v, id: t.id }; } return { v: dflt, id: null }; };
+  const borrow = (k, ok, dflt) => { for (const t of recipe) { const v = GG(t.id)[k]; if (ok(v)) return { v, id: t.id }; } return { v: dflt, id: null }; };
   const f = G.form.v, objForm = ["inv", "net", "wall", "str", "tgt"].includes(f);
   if (G.tool.v === "blade" && f !== "cmb") set("tool", "stick", "Blades are for combat. Swapped for sticks.", "S");
   if (G.tool.v === "bow") { if (f !== "tgt") set("tool", "hand", "A bow among other players is a safety problem. Hands instead.", "S"); else set("object", "dart", "A bow needs something to shoot."); }
