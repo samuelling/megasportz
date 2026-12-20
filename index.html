@@ -25,13 +25,15 @@
 
 <main>
 <section class="panel on" id="p-map">
-  <p class="lede"><b>Step 1.</b> Each dot is a real sport, placed by how its rules work, not by where it is played. Close together means built alike. Lines show who borrowed from whom. The gaps are sports nobody plays yet. <b>Tap or drag anywhere.</b></p>
+  <p class="lede" id="maplede"></p>
+  <div class="mapbar">
+    <div class="seg" id="modeseg" role="group" aria-label="Map view">
+      <button data-m="space" class="on">By rules</button><button data-m="world">World map</button>
+    </div>
+    <div class="zoom"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button></div>
+  </div>
   <div class="mapwrap">
     <canvas id="map"></canvas>
-    <div class="maptools">
-      <button id="zin" aria-label="Zoom in">+</button>
-      <button id="zout" aria-label="Zoom out">−</button>
-    </div>
   </div>
   <div class="toggles">
     <label><input type="checkbox" id="tLines" checked> Lineage</label>
@@ -72,6 +74,7 @@
   <p class="lede"><b>Workshop.</b> The full controls. Change how the map is drawn, or splice any rule by hand and see what the committee makes of it.</p>
   <h3>How the map is measured</h3>
   <div class="sliders" id="sliders"></div>
+  <p class="fine">On the world map only the last two sliders apply; the first three shape the by-rules map.</p>
   <h3>Splice a rule by hand</h3>
   <p class="fine">Overrides stay on as you move around the map. Anything impossible gets amended, and the amendment is listed in the rulebook.</p>
   <div class="splice" id="splice"></div>
@@ -89,6 +92,8 @@
 
 <script src="data.js"></script>
 <script src="gen.js"></script>
+<script src="world.js"></script>
+<script src="geo.js"></script>
 <script src="draw.js"></script>
 <script src="sim.js"></script>
 <script src="app.js"></script>

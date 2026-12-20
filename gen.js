@@ -94,8 +94,8 @@ const ON = { big: "ball", oval: "ball", hard: "ball", hollow: "ball", shut: "shu
 const PALETTE = [["#c8362b", "#f4efe2"], ["#d9622b", "#1c2a3a"], ["#8c1f3f", "#9fd0e8"], ["#e2a21f", "#1c2a3a"], ["#f4efe2", "#c8362b"], ["#3c4b2a", "#d9622b"], ["#1d7a4c", "#f2d24b"], ["#0f7d86", "#f4efe2"], ["#6fb3d9", "#1c2a3a"], ["#1f4e8c", "#f4efe2"], ["#5a3b8c", "#f4efe2"], ["#111418", "#e2a21f"]];
 const PATTERNS = ["plain", "hoops", "stripes", "sash", "plain", "halves"];
 
-function generate(px, py, reroll, pos, cfg, overrides) {
-  const recipe = blendAt(px, py, pos, cfg);
+function generate(px, py, reroll, pos, cfg, overrides, recipeIn) {
+  const recipe = recipeIn || blendAt(px, py, pos, cfg);
   const seed = hashStr(px.toFixed(3) + "," + py.toFixed(3) + "," + reroll);
   const R = mulberry32(seed);
   const pick = () => { const r = R(); let acc = 0; for (const t of recipe) { acc += t.w; if (r <= acc) return t.id; } return recipe[0].id; };

@@ -33,8 +33,13 @@ h3 { font-size: 17px; border-bottom: 2px solid var(--ink); padding-bottom: 4px; 
 
 .mapwrap { position: relative; border: 2px solid var(--ink); background: #fbf7ea; border-radius: 4px; overflow: hidden; }
 #map { display: block; width: 100%; touch-action: none; }
-.maptools { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
-.maptools button { width: 40px; height: 40px; border: 2px solid var(--ink); background: var(--paper); border-radius: 4px; font: 800 22px/1 var(--disp); }
+.mapbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.seg { display: flex; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; background: var(--paper); padding: 10px 12px; font: 800 14px/1 var(--disp); letter-spacing: .06em; text-transform: uppercase; }
+.seg button + button { border-left: 2px solid var(--ink); }
+.seg button.on { background: var(--ink); color: var(--paper); }
+.zoom { display: flex; gap: 6px; }
+.zoom button { width: 40px; height: 38px; border: 2px solid var(--ink); background: var(--paper); border-radius: 4px; font: 800 22px/1 var(--disp); }
 .toggles { display: flex; gap: 16px; flex-wrap: wrap; font: 600 14px var(--disp); letter-spacing: .04em; text-transform: uppercase; margin: 8px 0; }
 .toggles input { accent-color: var(--red); width: 17px; height: 17px; vertical-align: -3px; }
 

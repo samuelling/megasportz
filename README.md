@@ -8,6 +8,7 @@ Live at https://linglab.org/megasportz/
 
 - **62 real sports**, each scored on **27 traits**: 19 of play (kind of game, object, how it is moved, carrying, offside, what the ground does, contact, scoring target, rhythm, clock, officials and so on) and 8 of kit.
 - **The map** is multidimensional scaling of trait distances (classical MDS refined with SMACOF), so nearness means built alike. Lines show documented borrowing between sports.
+- **The world map** (toggle on Step 1) puts each sport where it was invented or first written down. Tapping a place blends what is played there now, from a hand-built model of regional hotspots (strength 0 to 10) rather than survey data.
 - **A pin** blends the nearest sports, weighted by distance and popularity. The kind of game is decided by vote; every other trait is inherited from one neighbour. A "committee" amends combinations that cannot physically work and lists each change.
 - **The rulebook** is written from those traits. Each rule names its donor sport, the reason the rule exists (practical, safety, accident of history, class and custom, money and media) and the history behind it.
 - **The match** is played by one of eight small simulators (invasion, net, wall, striking and fielding, target, combat, race, judged) reading the same traits, with the generated kit drawn on the players.
@@ -19,6 +20,8 @@ The Workshop tab has the full controls: map weights, blend sharpness, and a hand
 | File | What it holds |
 | --- | --- |
 | `data.js` | Trait definitions with their history notes, the 62 sports, sources |
+| `world.js` | Country outlines (Natural Earth 1:110m, public domain, via the `world-atlas` package) |
+| `geo.js` | Origin coordinates, the regional popularity model, projection and country lookup |
 | `gen.js` | Distances, map layout, blending, the committee, the rulebook writer |
 | `draw.js` | Projection, playing surfaces, figures in kit, objects |
 | `sim.js` | The match engine |
