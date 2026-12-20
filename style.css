@@ -124,7 +124,7 @@ details.why p { margin: 4px 0 0; padding: 8px 10px; background: var(--paper2); b
 #notes .src-l { font-size: 14px; }
 footer { border-top: 2px solid var(--ink); padding: 12px 16px 28px; font: 600 12px var(--disp); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); text-align: center; }
 footer p { margin: 0; }
-@media (min-width: 720px) { .top h1 { font-size: 44px; } .rb-name { font-size: 60px; } #matchc, #kitc { max-width: 520px; margin: 0 auto; } }
+@media (min-width: 720px) { .top h1 { font-size: 44px; } .rb-name { font-size: 60px; } #kitc { max-width: 520px; margin: 0 auto; } }
 @media (prefers-reduced-motion: reduce) { .go:active { transform: none; } }
 
 .timebar { border: 2px solid var(--ink); border-radius: 4px; background: #fbf7ea; padding: 8px 10px 6px; margin-bottom: 8px; }
@@ -146,3 +146,25 @@ details.why p.hist { border-left-color: var(--red); }
 .poolbar #pool { width: 100%; margin: 8px 0 4px; height: 28px; }
 .poolbar .yrl { white-space: nowrap; }
 @media (max-width: 520px) { .poolbar .yrl { font-size: 18px; } }
+
+/* ---- the match: the main event, wider than the reading column and lit like a stadium ---- */
+#p-match.on { width: min(1280px, calc(100vw - 16px)); margin-left: calc(50% - min(640px, 50vw - 8px)); }
+.stadium { background: radial-gradient(ellipse at 20% -10%, rgba(255,250,225,.22), transparent 45%), radial-gradient(ellipse at 80% -10%, rgba(255,250,225,.22), transparent 45%), #15202d; border-radius: 8px; padding: 10px 10px 12px; box-shadow: 0 6px 24px rgba(21,32,45,.35); }
+.stadium .billing { text-align: center; color: #e9b949; font: 800 13px/1.2 var(--disp); letter-spacing: .22em; text-transform: uppercase; margin: 2px 0 8px; }
+.stadium .billing b { color: #f3ecdc; letter-spacing: .12em; }
+.stadium .hud { background: #0b121a; border: 2px solid #2e3d4f; border-radius: 6px; padding: 8px 12px; color: #f3ecdc; margin-bottom: 10px; }
+.stadium .hud .tm { font-size: clamp(15px, 2.2vw, 26px); }
+.stadium .hud .sw { border-color: #f3ecdc; width: 20px; height: 20px; }
+.stadium .hud .sc { font-size: clamp(32px, 5.5vw, 64px); background: #000; color: #ffcf4a; text-shadow: 0 0 12px rgba(255,190,40,.55); padding: 4px 16px; font-variant-numeric: tabular-nums; }
+.stadium .hud .ck { color: #9fb0c2; font-size: 13px; margin-top: 4px; }
+.stadium #matchc { border-color: #0b121a; border-width: 3px; }
+.stadium .capbox { background: #0f1823; border-color: #2e3d4f; color: #f3ecdc; }
+.stadium .capbox .rule { color: #ff8a6b; }
+.stadium .capbox .old { color: #8d9aab; border-top-color: #2e3d4f; }
+.stadium .controls button { background: #223244; color: #f3ecdc; border-color: #3d5068; }
+.stadium .controls button:hover { background: #2c4058; }
+#p-match .fine { max-width: 720px; margin-left: auto; margin-right: auto; }
+#p-match .next { max-width: 720px; margin-left: auto; margin-right: auto; }
+.stadium:fullscreen { border-radius: 0; padding: 10px 14px; display: flex; flex-direction: column; overflow: auto; }
+.stadium:fullscreen #matchc { flex: none; }
+@media (min-width: 1000px) { .stadium { padding: 14px 16px 16px; } .stadium .capbox .now { font-size: 18px; } }

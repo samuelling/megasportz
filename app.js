@@ -310,14 +310,23 @@
 
   // ---------- step 4: the match ----------
   const mcv = $("matchc"), mx = mcv.getContext("2d"); let raf = 0, last = 0;
-  function sizeMatch() { const sim = st.sim; if (!sim) return; const w = mcv.clientWidth, d = window.devicePixelRatio || 1, V = sim.layout(w, Math.max(320, Math.min(window.innerHeight * 0.68, 640))); mcv.style.height = V.h + "px"; mcv.width = w * d; mcv.height = V.h * d; mx.setTransform(d, 0, 0, d, 0, 0); }
+  function sizeMatch() {
+    const sim = st.sim; if (!sim) return;
+    // As big as the window allows, leaving room for the scoreboard and the commentary beneath.
+    const full = document.fullscreenElement === $("stadium"), w = mcv.clientWidth, d = window.devicePixelRatio || 1;
+    const room = full ? window.innerHeight - 250 : Math.min(window.innerHeight * 0.8, 900);
+    const V = sim.layout(w, Math.max(320, room)); mcv.style.height = V.h + "px"; mcv.width = w * d; mcv.height = V.h * d; mx.setTransform(d, 0, 0, d, 0, 0); }
   function startMatch() {
     const S = st.S; st.caps = []; st.sim = new Sim(S);
     st.sim.onSay = (text, k) => { st.caps.unshift({ text, k }); st.caps.length = Math.min(st.caps.length, 4); renderCaps(); };
-    sizeMatch(); renderCaps();
+    sizeMatch(); renderCaps(); billing();
     const n = S.genes.team.v, shown = st.sim.nShow, f = S.genes.form.v;
     $("matchfine").textContent = (n > shown && !["race", "jdg", "cmb", "tgt"].includes(f) ? "Showing " + shown + " a side of the " + n + " so you can see what is going on. " : "") + "Every line under the pitch names the rule that just did something.";
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
+  function billing() {
+    const S = st.S, Y = S.year != null ? S.year : NOW, where = st.mode === "world" && st.place && st.place.country ? GEO.nice(st.place.country) : "";
+    $("billing").innerHTML = `The main event · <b>${esc(S.name)}</b>${where ? " · " + esc(where) : ""}${Y !== NOW ? " · " + esc(yearText(Y)) : ""}`;
   }
   function renderCaps() {
     const rb = st.rb, num = {}; rb.secs.forEach(s => s.rules.forEach(r => num[r.k] = r.n));
@@ -330,12 +339,46 @@
     const m = st.sim, c = m.cols, fmt = v => Number.isInteger(v) ? v : v.toFixed(1);
     $("hud").innerHTML = `<div class="tm"><span class="sw" style="background:${c[0][0]}"></span>${esc(m.names[0])}</div><div><div class="sc">${fmt(m.score[0])} – ${fmt(m.score[1])}</div><div class="ck">${esc(m.over ? "final" : m.clockTxt || "")}</div></div><div class="tm">${esc(m.names[1])}<span class="sw" style="background:${c[1][0]}"></span></div>`;
   }
+  // The stands: terraces round the pitch, fans in both colours, who jump when their side scores and wave at the end.
+  let standKey = "", standCv = null, fans = [];
+  function stands(m) {
+    const V = m.V, w = V.cw, h = V.h, d = window.devicePixelRatio || 1;
+    const ax0 = V.ox - 10, ax1 = V.ox + V.W * V.s + 10, ay0 = V.oy - 14, ay1 = V.oy + V.L * V.k * V.s + 10 + (V.tableH || 0) * V.s;
+    const key = [w, h, d, ax0, ay0, ax1, ay1, m.cols[0][0], m.cols[1][0]].join("|");
+    if (key !== standKey) {
+      standKey = key; standCv = standCv || document.createElement("canvas"); standCv.width = Math.round(w * d); standCv.height = Math.round(h * d);
+      const c = standCv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0);
+      const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#101a25"); g.addColorStop(1, "#24344a"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      // terrace steps
+      c.strokeStyle = "rgba(255,255,255,.05)"; c.lineWidth = 1; for (let y = 8; y < h; y += 13) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); c.stroke(); }
+      // floodlight glow over the pitch
+      const gl = c.createRadialGradient(w / 2, (ay0 + ay1) / 2, 10, w / 2, (ay0 + ay1) / 2, Math.max(w, h) * 0.7); gl.addColorStop(0, "rgba(255,248,220,.16)"); gl.addColorStop(1, "rgba(255,248,220,0)"); c.fillStyle = gl; c.fillRect(0, 0, w, h);
+      c.fillStyle = "#0c141d"; c.fillRect(ax0 - 4, ay0 - 4, ax1 - ax0 + 8, ay1 - ay0 + 8);
+      const R = mulberry32(hashStr(key)), sk = st.S.look.skin; fans = [];
+      for (let y = 4, row = 0; y < h - 6; y += 13, row++) for (let x = 4 + (row % 2) * 5; x < w - 4; x += 10) {
+        if (x > ax0 - 8 && x < ax1 + 8 && y > ay0 - 12 && y < ay1 + 4) continue;
+        if (R() < 0.3) continue;
+        const side = x < w / 2 ? 0 : 1, team = R() < 0.8 ? side : 1 - side, neutral = R() < 0.12;
+        fans.push({ x: x + (R() - 0.5) * 2, y, team: neutral ? -1 : team, shirt: neutral ? "#6b7889" : m.cols[team][R() < 0.75 ? 0 : 1], skin: sk[Math.floor(R() * sk.length)], ph: R() * 6.28 });
+      }
+    }
+    mx.save(); mx.setTransform(1, 0, 0, 1, 0, 0); mx.drawImage(standCv, 0, 0); mx.restore();
+    // fans, batched by colour
+    const t = m.t, fl = m.flash && t - m.flash.t < 2.4 ? m.flash.team : -2, won = m.over ? m.over.w : -2, paths = {};
+    const P = col => paths[col] || (paths[col] = new Path2D());
+    fans.forEach(f => {
+      const happy = f.team >= 0 && (f.team === fl || f.team === won), jump = happy ? Math.abs(Math.sin(t * 9 + f.ph)) * 4 : Math.sin(t * 1.3 + f.ph) * 0.4;
+      const y = f.y - jump; P(f.shirt).rect(f.x - 3, y + 2.5, 6, 5); P(f.skin).rect(f.x - 1.6, y - 1, 3.2, 3.2);
+      if (happy && won === f.team && Math.sin(t * 3 + f.ph) > 0) P(f.shirt).rect(f.x + 2, y - 5, 1.6, 6);
+    });
+    for (const col in paths) { mx.fillStyle = col; mx.fill(paths[col]); }
+  }
   let hudT = 0;
   function loop(now) {
     raf = 0; if (st.panel !== "match" || !st.sim) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now; const m = st.sim;
     if (!st.paused) for (let i = 0; i < st.speed; i++) m.step(dt);
-    const V = m.V; mx.clearRect(0, 0, V.cw, V.h); m.draw(mx);
+    const V = m.V; mx.clearRect(0, 0, V.cw, V.h); stands(m); m.draw(mx);
     if (m.over) { mx.fillStyle = "rgba(28,42,58,.78)"; mx.fillRect(0, 0, V.cw, 40); mx.fillStyle = "#f3ecdc"; mx.font = "800 20px 'Avenir Next Condensed','Arial Narrow',sans-serif"; mx.textAlign = "center"; mx.fillText(m.over.w < 0 ? "A DRAW" : (m.names[m.over.w] + " WIN").toUpperCase(), V.cw / 2, 27); }
     if (now - hudT > 150) { hudT = now; hud(); }
     raf = requestAnimationFrame(loop);
@@ -343,6 +386,8 @@
   $("pp").onclick = () => { st.paused = !st.paused; $("pp").textContent = st.paused ? "Play" : "Pause"; };
   $("spd").onclick = () => { st.speed = st.speed === 1 ? 2 : st.speed === 2 ? 4 : 1; $("spd").textContent = "Speed " + st.speed + "×"; };
   $("again").onclick = () => startMatch();
+  $("fs").onclick = () => { const el = $("stadium"); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); };
+  document.addEventListener("fullscreenchange", () => { $("fs").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; setTimeout(sizeMatch, 60); });
 
   // ---------- workshop ----------
   const SL = [["kit", "Kit counts toward likeness", 0, 3, 0.1, "At zero the map ignores clothing entirely and sorts by rules alone."], ["lineage", "Ancestry pulls relatives together", 0, 1.5, 0.05, "At zero, a parent and child sit together only if their rules still match."], ["pull", "Pull of popular sports", 0, 2, 0.1, "How much harder a globally popular sport tugs on a blend than an obscure one."], ["sharp", "Sharpness of the blend", 0.6, 3, 0.1, "High: mostly the nearest sport. Low: an even stew of the neighbourhood."], ["k", "Neighbours in the mix", 2, 8, 1, "How many nearby sports may contribute at the default window. Widening the pooling window on Step 1 raises this, up to all of them."]];
