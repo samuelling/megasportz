@@ -57,7 +57,8 @@
     if (W) { const R = poolKm(u); lab = R === Infinity ? "Whole world" : R === 0 ? "Pinpoint" : "≈ " + fmtKm(R); }
     else { const sv = poolS(u); lab = sv === Infinity ? "Whole map" : sv < 0.012 ? "Pinpoint" : sv < 0.04 ? "Tight" : sv < 0.12 ? "Neighbourhood" : sv < 0.4 ? "Wide" : "Most of the map"; }
     $("poollabel").textContent = lab;
-    $("poolinfo").textContent = "pooling window · blending " + n + (n === 1 ? " sport" : " sports") + (W && st.place && st.place.R > 0 && st.place.samples ? " · " + st.place.samples + " land points" : "");
+    const flat = W ? poolKm(u) === Infinity : poolS(u) === Infinity, nearly = W ? poolKm(u) > 6000 : poolS(u) > 0.4;
+    $("poolinfo").textContent = "pooling window · blending " + n + (n === 1 ? " sport" : " sports") + (W && st.place && st.place.R > 0 && st.place.samples ? " · " + st.place.samples + " land points" : "") + (flat ? " · every tap gives this same sport" : nearly ? " · taps barely change it now" : "");
     const sl = $("pool"); if (document.activeElement !== sl) sl.value = Math.round(u * 1000);
     $("poolpre").innerHTML = POOLPRE.map(p => `<button data-u="${p[0]}" class="${Math.abs(p[0] - u) < 0.005 ? "on" : ""}">${esc(W ? p[1] : p[2])}</button>`).join("");
     document.querySelectorAll("#poolpre button").forEach(b => b.onclick = () => setPool(+b.dataset.u, true));
@@ -68,7 +69,8 @@
     regen(); poolUI(); drawMap();
     clearTimeout(poolT); poolT = setTimeout(() => { regionCv = null; drawMap(); }, settle ? 0 : 220);
   }
-  $("pool").addEventListener("input", e => setPool(+e.target.value / 1000, false));
+  let poolRaf = 0, poolV = null;
+  $("pool").addEventListener("input", e => { poolV = +e.target.value / 1000; if (!poolRaf) poolRaf = requestAnimationFrame(() => { poolRaf = 0; if (poolV != null) setPool(poolV, false); poolV = null; }); });
   $("pool").addEventListener("change", e => setPool(+e.target.value / 1000, true));
   function yearUI() {
     const Y = st.year, live = SPORTS.filter(s => existsAt(s.id, Y)).length;
@@ -113,7 +115,18 @@
     c.putImageData(im, 0, 0); regionCv = cv;
   }
   let landPath = null, tintCv = null;
+  // The land and its tint change only with size, zoom, view, year or the Regions box, so they are drawn once and reused.
+  let backCv = null, backKey = "";
   function worldBack(w, h) {
+    const d = window.devicePixelRatio || 1, key = [w, h, d, st.zoom.toFixed(3), st.vx.toFixed(4), st.vy.toFixed(4), $("tRegions").checked, st.tintCv ? st.tintY : "x"].join("|");
+    if (backCv && key === backKey) { mc.save(); mc.setTransform(1, 0, 0, 1, 0, 0); mc.drawImage(backCv, 0, 0); mc.restore(); return; }
+    const real = mc; backCv = backCv || document.createElement("canvas"); backCv.width = Math.round(w * d); backCv.height = Math.round(h * d);
+    const bc = backCv.getContext("2d"); bc.setTransform(d, 0, 0, d, 0, 0);
+    drawBack(bc, w, h);
+    backKey = [w, h, d, st.zoom.toFixed(3), st.vx.toFixed(4), st.vy.toFixed(4), $("tRegions").checked, st.tintCv ? st.tintY : "x"].join("|");
+    real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(backCv, 0, 0); real.restore();
+  }
+  function drawBack(mc, w, h) {
     if (!landPath) landPath = GEO.landPath();
     mc.fillStyle = "#d9e6ec"; mc.fillRect(0, 0, w, h);
     const k = w * st.zoom / 1000, o = toS(0, 0, w, h);
@@ -228,10 +241,12 @@
     st.reroll = 0; regen(); drawMap();
   }
   map.addEventListener("pointerdown", e => { dragging = true; map.setPointerCapture(e.pointerId); pinFrom(e, true); });
-  map.addEventListener("pointermove", e => { if (dragging) { st.picked = null; pinFrom(e, false); } });
+  // Drag moves arrive faster than a frame; keep only the latest and redraw once per frame.
+  let moveEv = null, moveRaf = 0;
+  map.addEventListener("pointermove", e => { if (!dragging) return; moveEv = { clientX: e.clientX, clientY: e.clientY }; if (!moveRaf) moveRaf = requestAnimationFrame(() => { moveRaf = 0; if (moveEv && dragging) { st.picked = null; pinFrom(moveEv, false); } moveEv = null; }); });
   const clampV = v => { const half = 0.5 / st.zoom; return Math.max(half, Math.min(1 - half, v)); };
   const recentre = () => { st.vx = clampV(st.pin.x); st.vy = clampV(st.pin.y); };
-  const endDrag = () => { if (!dragging) return; dragging = false; if (st.zoom > 1) { recentre(); drawMap(); } };
+  const endDrag = e => { if (!dragging) return; if (moveEv) { cancelAnimationFrame(moveRaf); moveRaf = 0; st.picked = null; pinFrom(moveEv, false); moveEv = null; } dragging = false; if (st.zoom > 1) { recentre(); drawMap(); } };
   map.addEventListener("pointerup", endDrag); map.addEventListener("pointercancel", endDrag);
   const zoomBy = dir => { st.zoom = isW() ? Math.max(1, Math.min(16, st.zoom * (dir > 0 ? 1.8 : 1 / 1.8))) : Math.max(1, Math.min(3, st.zoom + dir * 0.75)); if (st.zoom < 1.05) st.zoom = 1; recentre(); drawMap(); };
   $("zin").onclick = () => zoomBy(1); $("zout").onclick = () => zoomBy(-1);

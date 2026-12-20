@@ -200,18 +200,29 @@ const GEO = (function () {
   function dest(lat, lon, brg, km) { const d = km / 6371, p1 = lat * RAD, l1 = lon * RAD, b = brg * RAD, p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b)), l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2)); return [p2 / RAD, ((l2 / RAD + 540) % 360) - 180]; }
   // What is played across a window: the average over land points within R km of the tap (all land if R is infinite).
   // Land is weighted by area, not by population, so Canada and Russia count for a lot.
+  // What each land sample point plays, worked out once per year and kept: a wide window then only adds them up.
+  const LANDS = new Map();
+  function landStr(Y) {
+    let a = LANDS.get(Y); if (a) return a; if (LANDS.size > 6) LANDS.clear();
+    a = land().map(p => strengths(p[0], p[1], false, Y)); LANDS.set(Y, a); return a;
+  }
   const POOLC = new Map();
   function pooled(lat, lon, R, Y) {
-    const key = [lat, lon, Math.round(R), Y].join("|"); let r = POOLC.get(key); if (r) return r; if (POOLC.size > 200) POOLC.clear();
-    let pts = R === Infinity ? land() : land().filter(p => km(lat, lon, p[0], p[1]) <= R);
-    if (R !== Infinity && pts.length < 24) {
-      pts = pts.slice(); if (countryAt(lat, lon)) pts.push([lat, lon]);
-      for (const f of [0.33, 0.66, 1]) for (let b = 0; b < 360; b += 30) { const q = dest(lat, lon, b + f * 40, R * f); if (countryAt(q[0], q[1])) pts.push(q); }
+    const key = R === Infinity ? "all|" + Y : [lat.toFixed(2), lon.toFixed(2), Math.round(R), Y].join("|"); let r = POOLC.get(key); if (r) return r; if (POOLC.size > 300) POOLC.clear();
+    const L = land(), LS = landStr(Y), acc = {}; let n = 0;
+    const add = list => { list.forEach(t => acc[t.id] = (acc[t.id] || 0) + t.w); n++; };
+    if (R === Infinity) LS.forEach(add);
+    else {
+      // a quick box test before the great-circle distance
+      const dLat = R / 111, cl = Math.max(0.05, Math.cos(lat * Math.PI / 180)), dLon = R / (111 * cl);
+      for (let i = 0; i < L.length; i++) { const p = L[i]; if (Math.abs(p[0] - lat) > dLat) continue; let dl = Math.abs(p[1] - lon); if (dl > 180) dl = 360 - dl; if (dLon < 180 && dl > dLon) continue; if (km(lat, lon, p[0], p[1]) <= R) add(LS[i]); }
+      if (n < 24) {
+        if (countryAt(lat, lon)) add(strengths(lat, lon, false, Y));
+        for (const f of [0.33, 0.66, 1]) for (let b = 0; b < 360; b += 30) { const q = dest(lat, lon, b + f * 40, R * f); if (countryAt(q[0], q[1])) add(strengths(q[0], q[1], false, Y)); }
+      }
     }
-    const sea = !pts.length; if (sea) pts = [[lat, lon]];
-    const acc = {};
-    pts.forEach(p => strengths(p[0], p[1], sea, Y).forEach(t => acc[t.id] = (acc[t.id] || 0) + t.w));
-    r = { list: Object.keys(acc).map(id => ({ id, w: acc[id] / pts.length })).sort((a, b) => b.w - a.w), n: sea ? 0 : pts.length };
+    const sea = !n; if (sea) add(strengths(lat, lon, true, Y));
+    r = { list: Object.keys(acc).map(id => ({ id, w: acc[id] / n })).sort((a, b) => b.w - a.w), n: sea ? 0 : n };
     POOLC.set(key, r); return r;
   }
   function recipeAt(lat, lon, cfg, Y) {
