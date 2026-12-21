@@ -233,3 +233,10 @@ details.why p.hist { border-left-color: var(--red); }
 .stadium.nes .hud .ck, .stadium.nes .billing { color: #fca044; }
 .stadium.nes #matchc { box-shadow: 0 0 0 3px #fcfcfc; }
 .stadium.nes .prompt { background: #f83800; color: #fcfcfc; }
+
+/* the anthem's words on the jumbotron while it plays */
+.jlyric { text-align: center; color: #c9d4e0; font: 700 17px/1.3 var(--disp); letter-spacing: .03em; margin: 0 auto 8px; max-width: 900px; min-height: 1.3em; }
+.jlyric span.on { color: #ffcf4a; } .jlyric span.done { color: #f3ecdc; }
+.stadium.retro .jlyric { font-family: 'Press Start 2P', monospace; font-size: 11px; line-height: 1.8; letter-spacing: 0; }
+.anthemsec { margin-top: 22px; }
+.mwhere { margin-top: 14px; } .mwhere summary { cursor: pointer; font: 800 15px var(--disp); letter-spacing: .05em; text-transform: uppercase; padding: 6px 0; }

@@ -37,7 +37,7 @@ function arenaPath(shape, W) {
     for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; pts.push([50 + Math.cos(a) * rx, c + Math.sin(a) * ry]); }
   } else if (shape === "diamond") { pts.push([0, c], [50, W], [100, c], [50, 0]); }
   else if (shape === "course") {
-    for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, r = 1 + 0.08 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 5); pts.push([50 + Math.cos(a) * 52 * r, c + Math.sin(a) * (W / 2 + 2) * r]); }
+    for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, r = 1 + 0.045 * Math.sin(a * 3 + 1) + 0.025 * Math.sin(a * 5); pts.push([50 + Math.cos(a) * 52 * r, c + Math.sin(a) * (W / 2 + 2) * r]); }
   } else pts.push([0, 0], [0, W], [100, W], [100, 0]);
   return pts;
 }
@@ -122,19 +122,28 @@ function drawFigure(c, px, py, h, K, o) {
   let pose = o.pose || "stand", ph = o.phase || 0;
   c.save(); c.translate(px, py); c.lineCap = "round"; c.lineJoin = "round";
   const loco = K.loco || "foot";
+  // some poses make no sense on a horse, a bike, skis, in water or in a boat: map them to the nearest one that does
+  if (!o.dry) {
+    if ((loco === "horse" || loco === "wheel") && ["kick", "lunge", "squat", "down"].includes(pose)) pose = pose === "lunge" ? "reach" : "stand";
+    if (loco === "ski" && ["kick", "lunge"].includes(pose)) pose = "squat";
+    if (loco === "boat" && ["kick", "lunge", "squat", "down", "stand"].includes(pose)) pose = "row";
+    if (loco === "swim" && pose === "down") pose = "swim";
+  }
   if (loco === "swim" && !o.dry) {
     c.strokeStyle = "rgba(255,255,255,.75)"; c.lineWidth = lw; c.beginPath(); c.ellipse(0, 0, u * 0.3, u * 0.09, 0, 0, 7); c.stroke();
     c.beginPath(); c.rect(-u * 2, -u * 3, u * 4, u * 3); c.clip(); c.translate(0, u * 0.56); if (pose === "run") pose = "swim";
   }
   if (loco === "horse" && !o.dry) drawHorse(c, u, ph, pose === "run", face);
   if (loco === "wheel" && !o.dry) drawBike(c, u, ph, face);
-  if (loco === "ski" && !o.dry) drawSkis(c, u, ph, face, pose);
-  if (loco === "boat" && !o.dry) { drawBoat(c, u, ph, face); c.beginPath(); c.rect(-u * 2, -u * 3, u * 4, u * 2.8); c.clip(); c.translate(0, u * 0.3); if (pose === "run") pose = "row"; }
+  if (loco === "ski" && !o.dry && pose !== "down") drawSkis(c, u, ph, face, pose);
+  if (loco === "boat" && !o.dry) { drawBoat(c, u, ph, face); c.beginPath(); c.rect(-u * 2, -u * 3, u * 4, u * 2.78); c.clip(); c.translate(0, u * 0.3); if (pose === "run") pose = "row"; }
   if (o.rot) { c.translate(0, -u * 0.5); c.rotate(o.rot); c.translate(0, u * 0.5); }
   if (pose === "down") { c.translate(0, -u * 0.09); c.rotate(Math.PI / 2 * face); c.translate(0, u * 0.1); }
   c.scale(face, 1);
-  const mounted = (loco === "horse" || loco === "wheel") && !o.dry;
-  if (mounted) c.translate(0, loco === "horse" ? -u * 0.78 : -u * 0.34);
+  const mounted = (loco === "horse" || loco === "wheel") && !o.dry, moving = o.pose === "run";
+  // seat the rider: hips on the horse's back (rising a little at the trot), or on the saddle of the bike
+  if (loco === "horse" && !o.dry) c.translate(0, -u * 0.28 - (moving ? Math.abs(Math.sin(ph * 1.3)) * 0.04 * u : 0));
+  if (loco === "wheel" && !o.dry) c.translate(-0.06 * u, -u * 0.06);
   const hipY = -0.47 * u, shY = -0.79 * u, legL = 0.47 * u;
   const top = K.top, bot = top === "skinsuit" ? "tights" : (top === "dress" ? "skirt" : K.bottom);
   const wide = top === "padded" || K.armor === "shoulders" || K.armor === "full";
@@ -190,10 +199,22 @@ function drawFigure(c, px, py, h, K, o) {
     if (K.feet === "studs" && big) { c.fillStyle = "#f6f3e7"; for (let i = 0; i < 3; i++) c.fillRect(fx - 0.03 * u + i * 0.045 * u, fy + 0.02 * u, 0.015 * u, 0.02 * u); }
   };
   legs.forEach(drawLeg);
-  if (mounted) { // short bent legs
-    c.strokeStyle = ["trousers", "tights", "breeches", "padpants"].includes(bot) ? botCol : skin; c.lineWidth = 0.1 * u; c.beginPath(); c.moveTo(0, hipY); c.lineTo(0.12 * u, hipY + 0.2 * u); c.lineTo(0.05 * u, hipY + 0.38 * u); c.stroke();
-    c.fillStyle = K.feet === "boots" || bot === "breeches" ? "#2b2118" : "#17191d"; c.beginPath(); c.ellipse(0.08 * u, hipY + 0.4 * u, 0.07 * u, 0.035 * u, 0, 0, 7); c.fill();
+  if (mounted) {
+    const legCol = ["trousers", "tights", "breeches", "padpants"].includes(bot) ? botCol : skin, shoe = K.feet === "boots" || bot === "breeches" ? "#2b2118" : K.feet === "spikes" ? "#d2452e" : "#17191d";
+    const leg = (kx, ky, fx, fy, col) => { c.strokeStyle = col; c.lineWidth = 0.1 * u; c.beginPath(); c.moveTo(0, hipY); c.lineTo(kx, ky); c.stroke(); c.lineWidth = 0.085 * u; c.beginPath(); c.moveTo(kx, ky); c.lineTo(fx, fy); c.stroke(); c.fillStyle = shoe; c.beginPath(); c.ellipse(fx + 0.03 * u, fy, 0.07 * u, 0.035 * u, 0, 0, 7); c.fill(); };
+    if (loco === "horse") leg(0.13 * u, hipY + 0.17 * u, 0.06 * u, hipY + 0.36 * u, legCol);   // knee forward, foot in the stirrup at the belly
+    else {   // pedalling: each foot follows its pedal round the crank; the knee is found from the two leg lengths
+      const T = 0.235 * u, cx = 0.08 * u, cy = -0.14 * u, cr = 0.09 * u, a0 = (o.pose === "run" ? ph * 2 : 0.6);
+      [a0 + Math.PI, a0].forEach((a, i) => {
+        const fx = cx + Math.cos(a) * cr, fy = cy + Math.sin(a) * cr, dx = fx, dy = fy - hipY, L = Math.hypot(dx, dy), D = Math.min(L, 2 * T - 0.001), m = Math.sqrt(Math.max(0, T * T - D * D / 4));
+        let nx = -dy / L, ny = dx / L; if (nx < 0) { nx = -nx; ny = -ny; }   // the knee bends forward
+        leg(dx / 2 + nx * m, hipY + dy / 2 + ny * m, fx, fy, legCol);
+      });
+    }
   }
+  // riders lean into it: a cyclist far forward over the bars, a galloping rider a little
+  const lean = !o.dry && loco === "wheel" ? 0.5 : !o.dry && loco === "horse" && moving ? 0.2 : 0;
+  if (lean) { c.save(); c.translate(0, hipY); c.rotate(lean); c.translate(0, -hipY); }
   // skirt / briefs / belt
   if (bot === "skirt" && !longCoat) { c.fillStyle = botCol; c.beginPath(); c.moveTo(-bw * 0.55, hipY - 0.05 * u); c.lineTo(bw * 0.55, hipY - 0.05 * u); c.lineTo(0.2 * u, hipY + 0.17 * u); c.lineTo(-0.2 * u, hipY + 0.17 * u); c.closePath(); c.fill(); if (big) { c.strokeStyle = ink; c.lineWidth = lw; c.stroke(); } }
   if (bot === "trunks" || bot === "mawashi") { c.fillStyle = botCol; c.beginPath(); c.moveTo(-bw * 0.6, hipY - 0.07 * u); c.lineTo(bw * 0.6, hipY - 0.07 * u); c.lineTo(bw * 0.5, hipY + 0.05 * u); c.lineTo(0, hipY + 0.09 * u); c.lineTo(-bw * 0.5, hipY + 0.05 * u); c.closePath(); c.fill(); }
@@ -230,6 +251,7 @@ function drawFigure(c, px, py, h, K, o) {
   const armL = 0.33 * u; let aA = [0.12, -0.12];
   if (pose === "run") aA = [-la * 0.9, la * 0.9]; if (pose === "reach") aA = [2.75, -2.75]; if (pose === "swing") aA = [o.toolA != null ? o.toolA : 1.9, -0.4]; if (pose === "hold") aA = [1.0, 0.8];
   if (pose === "guard") aA = [2.1, 1.7]; if (pose === "kick") aA = [-0.7, 0.9]; if (pose === "lunge") aA = [1.55, -0.9]; if (pose === "swim") aA = [2.6 + Math.sin(ph) * 0.5, 1.2 + Math.sin(ph + 3) * 0.6]; if (pose === "squat") aA = [0.8, 0.8];
+  if (mounted && (pose === "stand" || pose === "run")) aA = loco === "wheel" ? [0.95, 0.85] : [0.75, 0.65];   // hands on the bars, or on the reins
   if (pose === "row") aA = [1.25 + Math.sin(ph * 0.6) * 0.45, 1.25 + Math.sin(ph * 0.6) * 0.45];
   const hands = [];
   [1, -1].forEach((sg, i) => {
@@ -267,6 +289,7 @@ function drawFigure(c, px, py, h, K, o) {
     if (tool === "blade") { const L = 0.78 * u; c.strokeStyle = "#aeb6be"; c.lineWidth = Math.max(1, 0.016 * u); c.beginPath(); c.moveTo(hx, hy2); c.lineTo(hx + dx * L, hy2 + dy * L); c.stroke(); c.fillStyle = "#8a5a2b"; c.beginPath(); c.arc(hx, hy2, 0.035 * u, 0, 7); c.fill(); }
     if (tool === "bow") { c.strokeStyle = "#6b4a2c"; c.lineWidth = 0.028 * u; c.beginPath(); c.arc(hx - 0.02 * u, hy2, 0.3 * u, -1.1, 1.1); c.stroke(); c.strokeStyle = "#f6f3e7"; c.lineWidth = Math.max(0.8, 0.008 * u); c.beginPath(); c.moveTo(hx - 0.02 * u + Math.cos(1.1) * 0.3 * u, hy2 - Math.sin(1.1) * 0.3 * u); c.lineTo(hx - 0.02 * u + Math.cos(1.1) * 0.3 * u, hy2 + Math.sin(1.1) * 0.3 * u); c.stroke(); }
   }
+  if (lean) c.restore();
   c.restore();
 }
 
@@ -287,11 +310,13 @@ function drawSkis(c, u, ph, face, pose) {
   c.restore();
 }
 function drawBoat(c, u, ph, face) {
-  c.save(); c.scale(face, 1); const ink = "#1c2a3a";
-  c.strokeStyle = "#e9dfc6"; c.lineWidth = Math.max(1.2, 0.03 * u); const oa = Math.sin(ph * 0.6) * 0.5;
-  c.beginPath(); c.moveTo(0.05 * u, -0.42 * u); c.lineTo(0.05 * u + Math.cos(oa + 2.5) * 0.6 * u, -0.42 * u + Math.sin(oa + 2.5) * 0.2 * u + 0.34 * u); c.stroke();
+  // a racing shell seen from behind and above, so it points along the lane, with an oar out to each side
+  c.save(); const ink = "#1c2a3a", st = Math.sin(ph * 0.6);
+  c.strokeStyle = "#e9dfc6"; c.lineWidth = Math.max(1.2, 0.028 * u);
+  [-1, 1].forEach(sg => { const ex = sg * 0.78 * u, ey = -0.34 * u + st * 0.16 * u; c.beginPath(); c.moveTo(sg * 0.12 * u, -0.36 * u); c.lineTo(ex, ey); c.stroke(); c.fillStyle = "#d2452e"; c.beginPath(); c.ellipse(ex, ey, 0.09 * u, 0.035 * u, 0, 0, 7); c.fill(); });
   c.fillStyle = "#f4efe2"; c.strokeStyle = ink; c.lineWidth = Math.max(1, 0.02 * u);
-  c.beginPath(); c.moveTo(-0.5 * u, -0.08 * u); c.quadraticCurveTo(0, 0.1 * u, 0.5 * u, -0.08 * u); c.lineTo(0.46 * u, -0.2 * u); c.lineTo(-0.46 * u, -0.2 * u); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(0, -0.2 * u, 0.15 * u, 0.62 * u, 0, 0, 7); c.fill(); c.stroke();
+  c.strokeStyle = "rgba(255,255,255,.6)"; c.beginPath(); c.moveTo(-0.24 * u, 0.42 * u); c.quadraticCurveTo(0, 0.3 * u, 0.24 * u, 0.42 * u); c.stroke();
   c.restore();
 }
 function drawBike(c, u, ph, face) {

@@ -19,7 +19,6 @@
   <button data-p="rules"><b>2</b> Rules</button>
   <button data-p="kit"><b>3</b> Kit</button>
   <button data-p="match"><b>4</b> Match</button>
-  <button data-p="anthem"><b>5</b> Anthem</button>
   <button data-p="shop" class="minor">Workshop</button>
   <button data-p="notes" class="minor">Notes</button>
 </nav>
@@ -76,6 +75,7 @@
     </div>
     <div class="online" id="online" hidden></div>
     <div class="hud" id="hud"></div>
+    <div class="jlyric" id="jlyric" style="visibility:hidden"></div>
     <div class="pitchwrap"><canvas id="matchc"></canvas>
       <div class="touchpad" id="touchpad" hidden><div class="stick" id="stick"><i></i></div><div class="btns"><button id="bA">A</button><button id="bB">B</button></div></div>
     </div>
@@ -91,18 +91,19 @@
     </div>
   </div>
   <p class="fine" id="matchfine"></p>
+  <div class="anthemsec" id="anthemsec">
+    <h3>The anthem</h3>
+    <p class="fine">What the crowd plays when this sport is won: the winners hear it at full time, and a short sting after each score (turn the sound on above). It is inherited from the places this sport's pieces came from, one musical habit at a time, and a bandleader fixes what cannot be played.</p>
+    <div class="anthem" id="anthem"></div>
+    <div class="rollwrap"><canvas id="rollc"></canvas><div class="lyric" id="lyric"></div></div>
+    <details class="mwhere"><summary>Where the music comes from</summary>
+      <canvas id="mmap"></canvas>
+      <div id="mledger"></div>
+    </details>
+  </div>
   <div class="next two"><button class="ghost" data-go="map">Back to the map</button><button class="go" id="reroll2">Reroll this spot</button></div>
 </section>
 
-<section class="panel" id="p-anthem">
-  <p class="lede"><b>Step 5.</b> The victory music. Every place has its own: odes, hymns, drums, horns, chants and silences. This sport inherits the music of the places its pieces came from, one habit at a time, and a bandleader fixes what cannot be played.</p>
-  <div class="anthem" id="anthem"></div>
-  <div class="rollwrap"><canvas id="rollc"></canvas><div class="lyric" id="lyric"></div></div>
-  <h3>Where the music comes from</h3>
-  <canvas id="mmap"></canvas>
-  <div id="mledger"></div>
-  <div class="next two"><button class="ghost" data-go="match">Back to the match</button><button class="go" id="reroll3">Reroll this spot</button></div>
-</section>
 
 <section class="panel" id="p-shop">
   <p class="lede"><b>Workshop.</b> The full controls. Change how the map is drawn, or splice any rule by hand and see what the committee makes of it.</p>

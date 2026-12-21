@@ -84,7 +84,7 @@
     else st.S = generate(+st.pin.x.toFixed(3), +st.pin.y.toFixed(3), st.reroll, st.posT, cfg, st.ov, null, st.era);
     st.rb = buildRulebook(st.S); st.sim = null; st.caps = []; st.mus = null; if (bandLive && bandLive.piece && st.panel !== "match") stopMusic();
     writeHash(); renderHere(); if (typeof poolUI === "function" && $("poollabel")) poolUI();
-    if (st.panel === "rules") renderRules(); if (st.panel === "kit") renderKit(); if (st.panel === "match") startMatch(); if (st.panel === "shop") renderShop(); if (st.panel === "anthem") renderAnthem();
+    if (st.panel === "rules") renderRules(); if (st.panel === "kit") renderKit(); if (st.panel === "match") { startMatch(); renderAnthem(); } if (st.panel === "shop") renderShop();
   }
   const donorName = d => d === "committee" ? "the committee" : d === "you" ? "you, in the workshop" : SPORT[d].name.toLowerCase();
   const donorCol = d => SPORT[d] ? FAMILIES[SPORT[d].fam].c : "#1c2a3a";
@@ -464,8 +464,8 @@
   function matchSounds(m) {
     if (!st.sound || !bandLive) return;
     // a sting for a score, but not on top of one still ringing: fast-scoring sports would otherwise restart it every second
-    if (m.flash && m.flash !== lastFlash) { lastFlash = m.flash; const now = performance.now(); if (!m.over && now - lastSting > 3500) { lastSting = now; const mu = music(); bandLive.stop(); setTimeout(() => bandLive.play(mu.sting), 190); } }
-    if (m.over && playedEnd !== m) { playedEnd = m; const mu = music(); bandLive.stop(); setTimeout(() => { bandLive.play(m.over.w < 0 ? mu.sting : mu.piece); }, 400); }
+    if (m.flash && m.flash !== lastFlash) { lastFlash = m.flash; const now = performance.now(); if (!m.over && now - lastSting > 3500) { lastSting = now; const mu = music(); bandLive.stop(); setTimeout(() => { bandLive.play(mu.sting); rollLoop(mu.sting); }, 190); } }
+    if (m.over && playedEnd !== m) { playedEnd = m; const mu = music(); bandLive.stop(); setTimeout(() => { const pc = m.over.w < 0 ? mu.sting : mu.piece; bandLive.play(pc); rollLoop(pc); }, 400); }
   }
   $("fs").onclick = () => { const el = $("stadium"); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); };
   document.addEventListener("fullscreenchange", () => { $("fs").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; setTimeout(sizeMatch, 60); });
@@ -527,7 +527,7 @@
 <p>Step 4 can be watched or played. <b>Play the computer</b> hands you the home side; the computer still plays everyone else on it, and you take over whoever matters at that moment: the ball carrier or the nearest chaser, the receiver, the batter or pitcher, the thrower, the fighter, the runner, the diver. Every engine gets the same two buttons. A is the main act (shoot, hit, swing, throw, strike, take off) and B the second one (pass, switch, guard, jump, twist). The rules still bite you: in a one-touch sport the ball must leave your feet in under half a second, a must-pass restart cannot be shot, a tap before the gun is a false start.</p>
 <p><b>Play online</b> opens a room with a four-letter code on the same small Cloudflare relay Beat-Off and Crush Commando use. The host's browser runs the match and the rules, and sends the picture about fifteen times a second; the second player sends only their stick and buttons, so the two of you can never disagree about what happened. The second player also gets the host's sport, whatever their own map says. Anyone else who joins watches, and steps in if a player leaves.</p>
 <h3>The victory music</h3>
-<p>Step 5 gives each made-up sport the music a crowd would play when it is won. ${TRADS.length} traditions are written down the same way the sports are: eleven musical habits each (lead instrument, drums, meter, tempo, scale, harmony, shape, what the crowd does, hands and feet, noisemakers, words), with a place, a starting year and a reason tag. They run from Pindar's odes and the Roman triumph to sumo's tower drums, the zurkhaneh, Kırkpınar's davul and zurna, Naadam's praise singers, Bhutanese archery songs, kabaddi's one-breath cant, calypso at Lord's in 1950, Anfield's hymn, the Belgian "olé", the Brugge riff, the haka, samba drums, the bombo, vuvuzelas, college fight songs, the stadium organ and "Charge!", the goal horn, NFL Films brass, the TV theme, the stomp-stomp-clap, the synth anthem and the silence of Wimbledon.</p>
+<p>Each made-up sport also gets the music a crowd would play when it is won: the winners hear it at full time, with its words on the jumbotron, and the anthem section under the match shows where it came from. ${TRADS.length} traditions are written down the same way the sports are: eleven musical habits each (lead instrument, drums, meter, tempo, scale, harmony, shape, what the crowd does, hands and feet, noisemakers, words), with a place, a starting year and a reason tag. They run from Pindar's odes and the Roman triumph to sumo's tower drums, the zurkhaneh, Kırkpınar's davul and zurna, Naadam's praise singers, Bhutanese archery songs, kabaddi's one-breath cant, calypso at Lord's in 1950, Anfield's hymn, the Belgian "olé", the Brugge riff, the haka, samba drums, the bombo, vuvuzelas, college fight songs, the stadium organ and "Charge!", the goal horn, NFL Films brass, the TV theme, the stomp-stomp-clap, the synth anthem and the silence of Wimbledon.</p>
 <p>The music follows the pieces of the sport. Each donor sport passes on its own crowd's music (72% of its share) and the music of the town where it was born (28%), in proportion to how many of the sport's rules it gave. On the world map, the music of the place you tapped joins at 30%. Then each musical habit is spliced from one of those traditions by weighted draw, and a bandleader fixes what cannot be played: bagpipes force a drone, a bugle can only play its natural notes, a drum ends free time, vuvuzelas set the key to B-flat, and silence wins only if the sports that ask for it are the majority. The year slider applies too: before 1929 there is no stadium organ, before 1963 no terrace hymn, before 1985 no "olé".</p>
 <p>The band plays through the 16-bit sampler from The Mutt, so every tradition shares one sound and only its grammar differs; the crowd (roar, claps, stomps, shouts, applause) is synthesized. The tunes are generated: no real melody is copied, only each tradition's shape. Turn on Sound in the match to hear a sting at every score and the full piece at the end.</p>
 <p>Victory music sources: ${MSOURCES.map(s => `<a href="${s[1]}" target="_blank" rel="noopener">${esc(s[0])}</a>`).join("; ")}.</p>
@@ -565,7 +565,8 @@
     if (now != null) { c.fillStyle = "#ff8a6b"; c.fillRect(X(now), 0, 2, h); }
   }
   function lyricAt(now) {
-    const mu = st.mus, el = $("lyric"); if (!mu || !el) return; const L = (bandLive && bandLive.piece) ? bandLive.piece.lyr : mu.piece.lyr;
+    const mu = st.mus, el = $("lyric"), jl = $("jlyric"); if (!mu || !el) return; const L = (bandLive && bandLive.piece) ? bandLive.piece.lyr : mu.piece.lyr;
+    if (jl) { const on = now >= 0 && L.length > 0; jl.style.visibility = on ? "visible" : "hidden"; if (on) { let k = 0; while (k + 1 < L.length && L[k + 1].t <= now) k++; const a = Math.max(0, k - 2), seg = L.slice(a, a + 6); jl.innerHTML = "♪ " + seg.map((x, j) => `<span class="${a + j < k ? "done" : a + j === k && L[k].t <= now ? "on" : ""}">${esc(x.w)}</span>`).join(" "); } }
     if (!L.length) { el.innerHTML = "<span>(no words)</span>"; return; }
     let i = 0; while (i + 1 < L.length && L[i + 1].t <= now) i++;
     const a = Math.max(0, i - 3), seg = L.slice(a, a + 9);
@@ -573,7 +574,7 @@
   }
   function rollLoop(piece) {
     cancelAnimationFrame(rollRaf);
-    const f = () => { const b = bandLive; if (!b || b.piece !== piece) { rollRaf = 0; return; } const now = b.ctx.currentTime - b.t0; if (st.panel === "anthem") { drawRoll(piece, now); lyricAt(now); } if (now > piece.total) { rollRaf = 0; drawRoll(piece); return; } rollRaf = requestAnimationFrame(f); };
+    const f = () => { const b = bandLive; if (!b || b.piece !== piece) { rollRaf = 0; return; } const now = b.ctx.currentTime - b.t0; if (st.panel === "match") { drawRoll(piece, now); lyricAt(now); } if (now > piece.total) { rollRaf = 0; drawRoll(piece); lyricAt(-1); return; } rollRaf = requestAnimationFrame(f); };
     rollRaf = requestAnimationFrame(f);
   }
   function drawMusicMap() {
@@ -605,6 +606,7 @@
     dots.sort((a, b) => b.m.w - a.m.w).forEach(o => place(o.m.t.name + (o.u ? " ×" + o.u : ""), o.p[0], o.p[1], o.r, "700 11px 'Avenir Next Condensed','Arial Narrow',sans-serif", "#1c2a3a", "#f6f0df"));
     Object.keys(donors).forEach(id => { const p = P(ORIGIN[id]); place(SPORT[id].name.toLowerCase(), p[0], p[1], 3, "italic 10px sans-serif", "#6b665c", "#f6f0df"); });
   }
+  document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("mwhere") && e.target.open) drawMusicMap(); }, true);
   function renderAnthem() {
     const mu = music(), G = mu.M.G, p = mu.piece, Y = st.S.year != null ? st.S.year : NOW;
     const v = k => k === "tempo" ? p.bpm + " beats a minute" : MGENE[k].opts[G[k].v];
@@ -618,13 +620,12 @@
     const tagN = t => TAGS[t] ? TAGS[t].n : t;
     $("mledger").innerHTML = `<table class="mtab">${MGENES.map(g => { const x = G[g.k], t = TRAD[x.from]; return `<tr><td>${esc(g.label)}</td><td><b>${esc(v(g.k))}</b><div class="from">from ${esc(nm(x.from))}${t && t.ll ? ", " + esc(t.place) : ""}${x.was ? " (was " + esc(MGENE[g.k].opts[x.was] || x.was) + ")" : ""}${t ? " · " + esc(tagN(t.tag)) : ""}</div></td></tr>`; }).join("")}</table>
       <h3>The traditions in the mix</h3><div class="trads">${mu.mix.map(m => { const via = m.via.map(x => x.why === "here" ? "the crowd where you tapped" : x.why === "home" ? "the home town of " + SPORT[x.id].name.toLowerCase() : SPORT[x.id].name.toLowerCase() + " crowds"); return `<div class="tr"><span class="w">${Math.round(m.w * 100)}%</span><b>${esc(m.t.name)}</b> · ${esc(m.t.place)} · since ${esc(yearText(m.t.from))}<br>${esc(m.t.note)}<div class="via">via ${esc([...new Set(via)].join(", "))}</div></div>`; }).join("")}</div>`;
-    drawMusicMap(); drawRoll(bandLive && bandLive.piece ? bandLive.piece : p); lyricAt(-1);
+    if (document.querySelector(".mwhere").open) drawMusicMap(); drawRoll(bandLive && bandLive.piece ? bandLive.piece : p); lyricAt(-1);
   }
-  $("reroll3").onclick = () => { st.reroll++; regen(); };
 
   function show(p) {
     st.panel = p; document.querySelectorAll(".panel").forEach(e => e.classList.toggle("on", e.id === "p-" + p)); document.querySelectorAll("#steps button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
-    if (p === "map") drawMap(); if (p === "rules") renderRules(); if (p === "kit") renderKit(); if (p === "match") startMatch(); if (p === "shop") renderShop(); if (p === "notes") renderNotes(); if (p === "anthem") renderAnthem();
+    if (p === "map") drawMap(); if (p === "rules") renderRules(); if (p === "kit") renderKit(); if (p === "match") { startMatch(); renderAnthem(); } if (p === "shop") renderShop(); if (p === "notes") renderNotes();
     const on = document.querySelector("#steps button.on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
   document.querySelectorAll("#steps button").forEach(b => b.onclick = () => { show(b.dataset.p); });
@@ -707,7 +708,7 @@
     if (m.t === "leave") { net.peers.delete(m.id); roles(); return; }
     if (m.t !== "ev" || !m.e) return;
     const e = m.e, from = m.id;
-    if (e.k === "sport" && from === net.hostId && e.S && e.S.genes) { net.S = e.S; st.S = e.S; st.rb = buildRulebook(e.S); st.mus = null; if (st.play === "online") startMatch(); return; }
+    if (e.k === "sport" && from === net.hostId && e.S && e.S.genes) { net.S = e.S; st.S = e.S; st.rb = buildRulebook(e.S); st.mus = null; if (st.play === "online") { startMatch(); renderAnthem(); }; return; }
     if (e.k === "sn" && from === net.hostId && st.sim && st.sim.remote) { st.sim.applySnap(e.s); return; }
     if (e.k === "cap" && from === net.hostId) { st.caps.unshift({ text: e.text, k: e.kk }); st.caps.length = Math.min(st.caps.length, 4); renderCaps(); return; }
     if (e.k === "in" && net.role === "host" && st.sim && st.sim.ctl && st.sim.ctl[1]) { const g = [...net.peers.values()].sort((a, b) => a.n - b.n)[0]; if (g && g.id === from) st.sim.input(1, e.i); return; }
@@ -723,5 +724,5 @@
   }
   { const rc = new URLSearchParams(location.search).get("room"); if (rc && /^[a-z]{4}$/i.test(rc)) setTimeout(() => { show("match"); setPlay("online"); joinRoom(rc); }, 300); }
 
-  window.MEGA = { st, show, regen, cfg, setMode, drawMap, setPlay, net };
+  window.MEGA = { st, show, regen, cfg, setMode, drawMap, setPlay, net, dbg: () => ({ band: !!bandLive, piece: !!(bandLive && bandLive.piece), raf: rollRaf, sound: st.sound }) };
 })();
