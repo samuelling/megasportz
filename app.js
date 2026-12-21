@@ -287,7 +287,10 @@
 
   // ---------- step 3: the kit ----------
   function renderKit() {
-    const S = st.S, cv = $("kitc"), w = cv.clientWidth, h = Math.round(Math.min(360, w * 0.92)), d = window.devicePixelRatio || 1; cv.style.height = h + "px"; cv.width = w * d; cv.height = h * d; const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+    const S = st.S, cv = $("kitc"), w = cv.clientWidth, h = Math.round(Math.min(360, w * 0.92)), d = window.devicePixelRatio || 1; cv.style.height = h + "px"; cv.width = w * d; cv.height = h * d; const R = st.retro, kk = w < 700 ? 2 : 3, kitLo = R ? (renderKit.lo = renderKit.lo || document.createElement("canvas")) : null;
+    if (R) { kitLo.width = Math.ceil(w / kk); kitLo.height = Math.ceil(h / kk); }
+    const c = R ? kitLo.getContext("2d", { willReadFrequently: true }) : cv.getContext("2d"); if (R) c.setTransform(1 / kk, 0, 0, 1 / kk, 0, 0); else c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h); cv.classList.toggle("retro", R);
+    const KF = R ? (8 * kk) + "px 'Press Start 2P', monospace" : "800 13px 'Avenir Next Condensed','Arial Narrow',sans-serif"; RETRO.on = R;
     const g = k => S.genes[k].v, K = kitOf(S, "player"), O = kitOf(S, "official"), fh = h * (g("loco") === "horse" ? 0.42 : 0.66), base = h - 34;
     c.fillStyle = SURF[g("surface")].a; c.fillRect(0, base - 6, w, h); c.fillStyle = "rgba(28,42,58,.25)"; c.fillRect(0, base - 6, w, 2);
     const tool = ["stick", "racket", "bat", "blade", "bow"].includes(g("tool")) && (g("object") !== "none" || g("form") === "cmb") ? g("tool") : null, dry = g("loco") === "swim";
@@ -295,12 +298,13 @@
     [[S.look.home, S.look.pat[0], 7, "Home"], [S.look.away, S.look.pat[1], 11, "Away"]].forEach((t, i) => {
       drawShadow(c, xs[i], base, fh * 0.24);
       drawFigure(c, xs[i], base, fh, K, { c1: t[0][0], c2: t[0][1], pat: t[1], skin: S.look.skin[i * 2], num: t[2], tool, pose: "stand", face: i ? -1 : 1, dry, toolAng: 0.5 });
-      c.fillStyle = "#1c2a3a"; c.font = "800 13px 'Avenir Next Condensed','Arial Narrow',sans-serif"; c.textAlign = "center"; c.fillText(t[3].toUpperCase(), xs[i], 20);
+      c.fillStyle = "#1c2a3a"; c.font = KF; c.textAlign = "center"; c.fillText(t[3].toUpperCase(), xs[i], R ? 30 : 20);
     });
     drawShadow(c, xs[2], base, fh * 0.2);
     drawFigure(c, xs[2], base, (g("loco") === "horse" ? h * 0.5 : fh) * 0.94, O, { c1: O.c1, c2: O.c2, pat: O.pat, skin: S.look.skin[3], pose: "stand", face: -1, dry: true });
-    c.fillStyle = "#1c2a3a"; c.font = "800 13px 'Avenir Next Condensed','Arial Narrow',sans-serif"; c.textAlign = "center"; c.fillText(g("officials") === "self" ? "OFFICIAL, IF ANY" : "OFFICIAL", xs[2], 20);
+    c.fillStyle = "#1c2a3a"; c.font = KF; c.textAlign = "center"; c.fillText(g("officials") === "self" ? (R ? "OFFICIAL?" : "OFFICIAL, IF ANY") : "OFFICIAL", xs[2], R ? 30 : 20);
     if (g("object") !== "none") { const r = Math.max(6, OBJ_R[g("object")] * fh * 0.05); drawShadow(c, w * 0.36, base, r); drawObject(c, w * 0.36, base - r * 0.7, r, g("object"), 0.6); }
+    if (R) { c.setTransform(1, 0, 0, 1, 0, 0); pixelize(c, kitLo.width, kitLo.height, mkPX(40)); const o = cv.getContext("2d"); o.setTransform(1, 0, 0, 1, 0, 0); o.imageSmoothingEnabled = false; o.clearRect(0, 0, cv.width, cv.height); o.drawImage(kitLo, 0, 0, kitLo.width * kk * d, kitLo.height * kk * d); }
     let html = "";
     GENES.filter(G => G.group === "kit").forEach(G => { const o = G.opts[g(G.k)]; html += `<div class="kitrow"><div class="k">${esc(G.label)}</div><div class="v">${esc(o[0])}${ruleSrc(G.k)}</div></div>`; });
     if (g("object") !== "none") { const o = GENE.object.opts[g("object")], t = GENE.tool.opts[g("tool")]; html += `<div class="kitrow"><div class="k">Object</div><div class="v">${esc(o[0])}${ruleSrc("object")}</div></div><div class="kitrow"><div class="k">Moved with</div><div class="v">${esc(t[0])}${ruleSrc("tool")}</div></div>`; }
@@ -309,13 +313,47 @@
   }
 
   // ---------- step 4: the match ----------
-  const mcv = $("matchc"), mx = mcv.getContext("2d"); let raf = 0, last = 0;
+  const mcv = $("matchc"), mxReal = mcv.getContext("2d"); let mx = mxReal, raf = 0, last = 0;
+  // ---------- the 16-bit look ----------
+  // The match is drawn small, at about the console's 256 x 224, snapped to a palette of the few dozen colours actually
+  // on screen (5 bits a channel, like the console's 15-bit colour), and then blown up with hard square pixels.
+  const lo = document.createElement("canvas"), lx = lo.getContext("2d", { willReadFrequently: true });
+  st.retro = (() => { try { return localStorage.getItem("msz.retro") !== "0"; } catch (_) { return true; } })();
+  st.pxd = window.devicePixelRatio || 1; let retroK = 3;
+  const mkPX = max => ({ lut: new Int32Array(32768).fill(-1), pal: [], frame: 0, max }), PX = mkPX(48);
+  const PX0 = PX;
+  function pxReset() { PX.pal = []; PX.lut.fill(-1); PX.frame = 0; }
+  function pixelize(c, w, h, PX_) {
+    const PX = PX_ || PX0, im = c.getImageData(0, 0, w, h), d = im.data;
+    if (PX.frame++ % 40 === 0 || PX.pal.length < 8) {   // which colours the console gets: the ones drawn most, kept from frame to frame
+      const cnt = new Uint32Array(32768); for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 127) cnt[((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3)]++;
+      const idx = []; for (let b = 0; b < 32768; b++) if (cnt[b] > 3) idx.push(b); idx.sort((a, b) => cnt[b] - cnt[a]);
+      let added = false;
+      for (const b of idx) { if (PX.pal.length >= PX.max) break; const r = b >> 10, g = (b >> 5) & 31, bl = b & 31; if (PX.pal.every(p => (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - bl) ** 2 > 5)) { PX.pal.push([r, g, bl]); added = true; } }
+      if (added) PX.lut.fill(-1);
+    }
+    const pal = PX.pal, lut = PX.lut, n = pal.length;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) { d[i + 3] = 0; continue; }   // a sprite's edge is in or out: no half-transparent pixels
+      const b = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3); let v = lut[b];
+      if (v < 0) { const r = b >> 10, g = (b >> 5) & 31, bl = b & 31; let best = 0, bd = 1e9; for (let k = 0; k < n; k++) { const p = pal[k], dd = 2 * (p[0] - r) ** 2 + 4 * (p[1] - g) ** 2 + 3 * (p[2] - bl) ** 2; if (dd < bd) { bd = dd; best = k; } } const p = pal[best]; v = lut[b] = ((p[0] << 3 | p[0] >> 2) << 16) | ((p[1] << 3 | p[1] >> 2) << 8) | (p[2] << 3 | p[2] >> 2); }
+      d[i] = v >> 16; d[i + 1] = (v >> 8) & 255; d[i + 2] = v & 255; d[i + 3] = 255;
+    }
+    c.putImageData(im, 0, 0);
+  }
+  if (document.fonts && document.fonts.load) document.fonts.load("8px 'Press Start 2P'").then(() => { standKey = ""; });
   function sizeMatch() {
     const sim = st.sim; if (!sim) return;
     // As big as the window allows, leaving room for the scoreboard and the commentary beneath.
     const full = document.fullscreenElement === $("stadium"), w = mcv.clientWidth, d = window.devicePixelRatio || 1;
     const room = full ? window.innerHeight - 250 : Math.min(window.innerHeight * 0.8, 900);
-    const V = sim.layout(w, Math.max(320, room)); mcv.style.height = V.h + "px"; mcv.width = w * d; mcv.height = V.h * d; mx.setTransform(d, 0, 0, d, 0, 0); }
+    RETRO.on = st.retro; $("stadium").classList.toggle("retro", st.retro); $("retro").textContent = st.retro ? "16-bit" : "Smooth";
+    if (st.retro) {
+      const k = retroK = Math.max(2, Math.floor(Math.max(320, room) / 224)), lw = Math.ceil(w / k), V = sim.layout(lw, Math.max(150, Math.floor(Math.max(320, room) / k)));
+      lo.width = lw; lo.height = V.h; mcv.style.height = V.h * k + "px"; mcv.width = Math.round(w * d); mcv.height = Math.round(V.h * k * d); st.pxd = 1; lx.setTransform(1, 0, 0, 1, 0, 0);
+    } else { const V = sim.layout(w, Math.max(320, room)); mcv.style.height = V.h + "px"; mcv.width = w * d; mcv.height = V.h * d; mxReal.setTransform(d, 0, 0, d, 0, 0); st.pxd = d; }
+    standKey = ""; pxReset(); }
+  $("retro").onclick = () => { st.retro = !st.retro; try { localStorage.setItem("msz.retro", st.retro ? "1" : "0"); } catch (_) { } sizeMatch(); renderKit(); };
   const HELP = {
     inv: "Move with the arrow keys, WASD or the stick. With the ball: A shoots, B passes. Without it: A tackles, B switches player.",
     net: "Move to the dashed marker. Press A as it reaches you; the stick aims (up for deep, sideways for the lines). A also serves.",
@@ -359,7 +397,7 @@
   // The stands: terraces round the pitch, fans in both colours, who jump when their side scores and wave at the end.
   let standKey = "", standCv = null, fans = [];
   function stands(m) {
-    const V = m.V, w = V.cw, h = V.h, d = window.devicePixelRatio || 1;
+    const V = m.V, w = V.cw, h = V.h, d = st.pxd, fz = st.retro ? 0.5 : 1;
     const ax0 = V.ox - 10, ax1 = V.ox + V.W * V.s + 10, ay0 = V.oy - 14, ay1 = V.oy + V.L * V.k * V.s + 10 + (V.tableH || 0) * V.s;
     const key = [w, h, d, ax0, ay0, ax1, ay1, m.cols[0][0], m.cols[1][0]].join("|");
     if (key !== standKey) {
@@ -367,13 +405,13 @@
       const c = standCv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0);
       const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#101a25"); g.addColorStop(1, "#24344a"); c.fillStyle = g; c.fillRect(0, 0, w, h);
       // terrace steps
-      c.strokeStyle = "rgba(255,255,255,.05)"; c.lineWidth = 1; for (let y = 8; y < h; y += 13) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); c.stroke(); }
+      c.strokeStyle = "rgba(255,255,255,.05)"; c.lineWidth = 1; for (let y = 8 * fz; y < h; y += 13 * fz) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); c.stroke(); }
       // floodlight glow over the pitch
       const gl = c.createRadialGradient(w / 2, (ay0 + ay1) / 2, 10, w / 2, (ay0 + ay1) / 2, Math.max(w, h) * 0.7); gl.addColorStop(0, "rgba(255,248,220,.16)"); gl.addColorStop(1, "rgba(255,248,220,0)"); c.fillStyle = gl; c.fillRect(0, 0, w, h);
       c.fillStyle = "#0c141d"; c.fillRect(ax0 - 4, ay0 - 4, ax1 - ax0 + 8, ay1 - ay0 + 8);
       const R = mulberry32(hashStr(key)), sk = st.S.look.skin; fans = [];
-      for (let y = 4, row = 0; y < h - 6; y += 13, row++) for (let x = 4 + (row % 2) * 5; x < w - 4; x += 10) {
-        if (x > ax0 - 8 && x < ax1 + 8 && y > ay0 - 12 && y < ay1 + 4) continue;
+      for (let y = 4 * fz, row = 0; y < h - 6 * fz; y += 13 * fz, row++) for (let x = (4 + (row % 2) * 5) * fz; x < w - 4 * fz; x += 10 * fz) {
+        if (x > ax0 - 8 * fz && x < ax1 + 8 * fz && y > ay0 - 12 * fz && y < ay1 + 4 * fz) continue;
         if (R() < 0.3) continue;
         const side = x < w / 2 ? 0 : 1, team = R() < 0.8 ? side : 1 - side, neutral = R() < 0.12;
         fans.push({ x: x + (R() - 0.5) * 2, y, team: neutral ? -1 : team, shirt: neutral ? "#6b7889" : m.cols[team][R() < 0.75 ? 0 : 1], skin: sk[Math.floor(R() * sk.length)], ph: R() * 6.28 });
@@ -384,9 +422,10 @@
     const t = m.t, fl = m.flash && t - m.flash.t < 2.4 ? m.flash.team : -2, won = m.over ? m.over.w : -2, paths = {};
     const P = col => paths[col] || (paths[col] = new Path2D());
     fans.forEach(f => {
-      const happy = f.team >= 0 && (f.team === fl || f.team === won), jump = happy ? Math.abs(Math.sin(t * 9 + f.ph)) * 4 : Math.sin(t * 1.3 + f.ph) * 0.4;
-      const y = f.y - jump; P(f.shirt).rect(f.x - 3, y + 2.5, 6, 5); P(f.skin).rect(f.x - 1.6, y - 1, 3.2, 3.2);
-      if (happy && won === f.team && Math.sin(t * 3 + f.ph) > 0) P(f.shirt).rect(f.x + 2, y - 5, 1.6, 6);
+      const happy = f.team >= 0 && (f.team === fl || f.team === won), jump = (happy ? Math.abs(Math.sin(t * 9 + f.ph)) * 4 : Math.sin(t * 1.3 + f.ph) * 0.4) * fz;
+      const y = st.retro ? Math.round(f.y - jump) : f.y - jump, x = st.retro ? Math.round(f.x) : f.x;
+      if (st.retro) { P(f.shirt).rect(x - 1, y + 1, 3, 2); P(f.skin).rect(x, y - 1, 1, 2); if (happy && won === f.team && Math.sin(t * 3 + f.ph) > 0) P(f.shirt).rect(x + 2, y - 3, 1, 3); }
+      else { P(f.shirt).rect(x - 3, y + 2.5, 6, 5); P(f.skin).rect(x - 1.6, y - 1, 3.2, 3.2); if (happy && won === f.team && Math.sin(t * 3 + f.ph) > 0) P(f.shirt).rect(x + 2, y - 5, 1.6, 6); }
     });
     for (const col in paths) { mx.fillStyle = col; mx.fill(paths[col]); }
   }
@@ -399,8 +438,10 @@
     else if (!st.paused) for (let i = 0; i < (st.play === "watch" ? st.speed : 1); i++) m.step(dt);
     if (net.role === "host" && net.ready && now - net.lastSnap > 66) { net.lastSnap = now; netSend({ k: "sn", s: m.snap() }); }
     const pr = $("prompt"); const ptxt = st.play !== "watch" && net.role !== "watcher" ? ((m.prompts || [])[net.role === "guest" ? 1 : 0] || "") : ""; if (pr.textContent !== ptxt) pr.textContent = ptxt; pr.hidden = !ptxt;
+    mx = st.retro ? lx : mxReal;
     const V = m.V; mx.clearRect(0, 0, V.cw, V.h); stands(m); m.draw(mx); matchSounds(m);
-    if (m.over) { mx.fillStyle = "rgba(28,42,58,.78)"; mx.fillRect(0, 0, V.cw, 40); mx.fillStyle = "#f3ecdc"; mx.font = "800 20px 'Avenir Next Condensed','Arial Narrow',sans-serif"; mx.textAlign = "center"; mx.fillText(m.over.w < 0 ? "A DRAW" : (m.names[m.over.w] + " WIN").toUpperCase(), V.cw / 2, 27); }
+    if (m.over) { const R = st.retro; mx.fillStyle = R ? "#1c2a3a" : "rgba(28,42,58,.78)"; mx.fillRect(0, 0, V.cw, R ? 18 : 40); mx.fillStyle = R ? "#ffcf4a" : "#f3ecdc"; mx.font = R ? "8px 'Press Start 2P', monospace" : "800 20px 'Avenir Next Condensed','Arial Narrow',sans-serif"; mx.textAlign = "center"; mx.fillText(m.over.w < 0 ? "A DRAW" : (m.names[m.over.w] + " WIN").toUpperCase(), Math.round(V.cw / 2), R ? 13 : 27); }
+    if (st.retro) { pixelize(lx, lo.width, lo.height); mxReal.setTransform(1, 0, 0, 1, 0, 0); mxReal.imageSmoothingEnabled = false; const sc = retroK * (window.devicePixelRatio || 1); mxReal.drawImage(lo, 0, 0, lo.width * sc, lo.height * sc); }
     if (now - hudT > 150) { hudT = now; hud(); }
     raf = requestAnimationFrame(loop);
   }

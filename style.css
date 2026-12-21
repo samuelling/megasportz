@@ -1,3 +1,4 @@
+@font-face { font-family: 'Press Start 2P'; src: url(fonts/press-start-2p.woff2) format('woff2'); font-display: swap; }
 :root {
   --paper: #f3ecdc; --paper2: #ebe2cd; --ink: #1c2a3a; --red: #d2452e; --green: #2f6b4f; --gold: #d9a23a; --mute: #6c6a5f; --line: #cfc4a8;
   --disp: "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", sans-serif;
@@ -105,7 +106,8 @@ details.why p { margin: 4px 0 0; padding: 8px 10px; background: var(--paper2); b
 .capbox .now { font-size: 16.5px; line-height: 1.3; }
 .capbox .rule { font: 700 12px var(--disp); letter-spacing: .07em; text-transform: uppercase; color: var(--red); margin-top: 3px; }
 .capbox .old { font-size: 13px; color: var(--mute); margin-top: 5px; border-top: 1px dashed var(--line); padding-top: 4px; }
-.controls { display: flex; gap: 8px; margin-top: 8px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.controls button { min-width: 76px; }
 .controls button { flex: 1; background: var(--paper); padding: 10px 6px; font-size: 14px; }
 
 /* workshop */
@@ -212,3 +214,16 @@ details.why p.hist { border-left-color: var(--red); }
 .touchpad .btns #bB { width: 54px; height: 54px; background: rgba(127,224,255,.85); margin-bottom: 30px; }
 .playhelp { color: #dfe7ef; font-size: 14px; line-height: 1.45; margin: 8px 2px 0; } .playhelp b { color: #ffcf4a; } .playhelp span { color: #9fb0c2; font-size: 12.5px; display: block; margin-top: 2px; }
 @media (pointer: coarse) { .playhelp span { display: none; } }
+
+/* ---- 16-bit look: pixel font on the jumbotron, square corners, hard shadows ---- */
+.stadium.retro #matchc { image-rendering: pixelated; border-radius: 0; border-width: 4px; border-color: #000; box-shadow: 0 0 0 3px #3a4a5e; }
+.stadium.retro .hud { border-radius: 0; border: 4px solid #000; box-shadow: 0 0 0 3px #3a4a5e, inset 0 0 0 2px #1e2a38; font-family: 'Press Start 2P', monospace; letter-spacing: 0; }
+.stadium.retro .hud .tm { font-size: clamp(9px, 1.3vw, 15px); line-height: 1.4; }
+.stadium.retro .hud .sw { border-radius: 0; width: 14px; height: 14px; border-width: 2px; }
+.stadium.retro .hud .sc { font-size: clamp(18px, 3.2vw, 36px); border-radius: 0; text-shadow: 3px 3px 0 #8a5a00; padding: 8px 14px 6px; }
+.stadium.retro .hud .ck { font-family: 'Press Start 2P', monospace; font-size: 9px; letter-spacing: 0; margin-top: 6px; }
+.stadium.retro .billing { font-family: 'Press Start 2P', monospace; font-size: 10px; letter-spacing: .06em; line-height: 1.6; }
+.stadium.retro .billing b { letter-spacing: .04em; }
+.stadium.retro .prompt { font-family: 'Press Start 2P', monospace; font-size: 10px; line-height: 1.6; border-radius: 0; box-shadow: 3px 3px 0 #000; }
+.stadium.retro .playseg button { font-family: 'Press Start 2P', monospace; font-size: 9px; letter-spacing: 0; border-radius: 0 !important; }
+#kitc.retro { image-rendering: pixelated; }

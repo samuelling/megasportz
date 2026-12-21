@@ -1,3 +1,6 @@
+// The 16-bit look: when on, the match is drawn at console resolution and text uses a pixel font.
+const RETRO = { on: false };
+function uiFont(px) { return RETRO.on ? "8px 'Press Start 2P', monospace" : "800 " + px + "px 'Avenir Next Condensed','Arial Narrow',sans-serif"; }
 // MEGAsportz drawing: the projection, the playing surface, the figures in their kit, the objects.
 "use strict";
 
@@ -222,7 +225,7 @@ function drawFigure(c, px, py, h, K, o) {
   }
   if (bot === "mawashi") { c.fillStyle = botCol; c.fillRect(-bw * 0.72, hipY - 0.12 * u, bw * 1.44, 0.075 * u); c.strokeStyle = ink; c.lineWidth = lw; c.strokeRect(-bw * 0.72, hipY - 0.12 * u, bw * 1.44, 0.075 * u); }
   if (K.armor === "hips") { c.fillStyle = "#9b9c92"; c.strokeStyle = ink; c.lineWidth = lw; c.beginPath(); c.roundRect(-0.18 * u, hipY - 0.13 * u, 0.36 * u, 0.11 * u, 0.04 * u); c.fill(); c.stroke(); }
-  if (big && o.num != null && ["jersey", "padded", "singlet", "polo"].includes(top)) { c.fillStyle = pat === "plain" ? c2 : ink; c.font = "800 " + (0.15 * u) + "px 'Avenir Next Condensed','Arial Narrow',sans-serif"; c.textAlign = "center"; c.save(); c.scale(face, 1); c.fillText(String(o.num), 0, shY + 0.24 * u); c.restore(); }
+  if (big && o.num != null && ["jersey", "padded", "singlet", "polo"].includes(top) && !(RETRO.on && u < 60)) { c.fillStyle = pat === "plain" ? c2 : ink; c.font = "800 " + (0.15 * u) + "px 'Avenir Next Condensed','Arial Narrow',sans-serif"; c.textAlign = "center"; c.save(); c.scale(face, 1); c.fillText(String(o.num), 0, shY + 0.24 * u); c.restore(); }
   // arms
   const armL = 0.33 * u; let aA = [0.12, -0.12];
   if (pose === "run") aA = [-la * 0.9, la * 0.9]; if (pose === "reach") aA = [2.75, -2.75]; if (pose === "swing") aA = [o.toolA != null ? o.toolA : 1.9, -0.4]; if (pose === "hold") aA = [1.0, 0.8];
