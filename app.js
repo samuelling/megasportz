@@ -287,7 +287,7 @@
 
   // ---------- step 3: the kit ----------
   function renderKit() {
-    const S = st.S, cv = $("kitc"), w = cv.clientWidth, h = Math.round(Math.min(360, w * 0.92)), d = window.devicePixelRatio || 1; cv.style.height = h + "px"; cv.width = w * d; cv.height = h * d; const R = st.retro, kk = w < 700 ? 2 : 3, kitLo = R ? (renderKit.lo = renderKit.lo || document.createElement("canvas")) : null;
+    const S = st.S, cv = $("kitc"), w = cv.clientWidth, h = Math.round(Math.min(360, w * 0.92)), d = window.devicePixelRatio || 1; cv.style.height = h + "px"; cv.width = w * d; cv.height = h * d; const R = st.look !== "smooth", NES = st.look === "nes", kk = (w < 700 ? 2 : 3) + (NES ? 1 : 0), kitLo = R ? (renderKit.lo = renderKit.lo || document.createElement("canvas")) : null;
     if (R) { kitLo.width = Math.ceil(w / kk); kitLo.height = Math.ceil(h / kk); }
     const c = R ? kitLo.getContext("2d", { willReadFrequently: true }) : cv.getContext("2d"); if (R) c.setTransform(1 / kk, 0, 0, 1 / kk, 0, 0); else c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h); cv.classList.toggle("retro", R);
     const KF = R ? (8 * kk) + "px 'Press Start 2P', monospace" : "800 13px 'Avenir Next Condensed','Arial Narrow',sans-serif"; RETRO.on = R;
@@ -302,9 +302,9 @@
     });
     drawShadow(c, xs[2], base, fh * 0.2);
     drawFigure(c, xs[2], base, (g("loco") === "horse" ? h * 0.5 : fh) * 0.94, O, { c1: O.c1, c2: O.c2, pat: O.pat, skin: S.look.skin[3], pose: "stand", face: -1, dry: true });
-    c.fillStyle = "#1c2a3a"; c.font = KF; c.textAlign = "center"; c.fillText(g("officials") === "self" ? (R ? "OFFICIAL?" : "OFFICIAL, IF ANY") : "OFFICIAL", xs[2], R ? 30 : 20);
+    c.fillStyle = "#1c2a3a"; c.font = KF; c.textAlign = "center"; { const lab = g("officials") === "self" ? (R ? "OFFICIAL?" : "OFFICIAL, IF ANY") : "OFFICIAL", tw = c.measureText(lab).width; c.fillText(lab, Math.min(xs[2], w - tw / 2 - 6), R ? 30 : 20); }
     if (g("object") !== "none") { const r = Math.max(6, OBJ_R[g("object")] * fh * 0.05); drawShadow(c, w * 0.36, base, r); drawObject(c, w * 0.36, base - r * 0.7, r, g("object"), 0.6); }
-    if (R) { c.setTransform(1, 0, 0, 1, 0, 0); pixelize(c, kitLo.width, kitLo.height, mkPX(40)); const o = cv.getContext("2d"); o.setTransform(1, 0, 0, 1, 0, 0); o.imageSmoothingEnabled = false; o.clearRect(0, 0, cv.width, cv.height); o.drawImage(kitLo, 0, 0, kitLo.width * kk * d, kitLo.height * kk * d); }
+    if (R && kitLo.width > 0 && kitLo.height > 0) { c.setTransform(1, 0, 0, 1, 0, 0); pixelize(c, kitLo.width, kitLo.height, mkPX(NES ? 14 : 40, NES)); const o = cv.getContext("2d"); o.setTransform(1, 0, 0, 1, 0, 0); o.imageSmoothingEnabled = false; o.clearRect(0, 0, cv.width, cv.height); o.drawImage(kitLo, 0, 0, kitLo.width * kk * d, kitLo.height * kk * d); }
     let html = "";
     GENES.filter(G => G.group === "kit").forEach(G => { const o = G.opts[g(G.k)]; html += `<div class="kitrow"><div class="k">${esc(G.label)}</div><div class="v">${esc(o[0])}${ruleSrc(G.k)}</div></div>`; });
     if (g("object") !== "none") { const o = GENE.object.opts[g("object")], t = GENE.tool.opts[g("tool")]; html += `<div class="kitrow"><div class="k">Object</div><div class="v">${esc(o[0])}${ruleSrc("object")}</div></div><div class="kitrow"><div class="k">Moved with</div><div class="v">${esc(t[0])}${ruleSrc("tool")}</div></div>`; }
@@ -318,18 +318,28 @@
   // The match is drawn small, at about the console's 256 x 224, snapped to a palette of the few dozen colours actually
   // on screen (5 bits a channel, like the console's 15-bit colour), and then blown up with hard square pixels.
   const lo = document.createElement("canvas"), lx = lo.getContext("2d", { willReadFrequently: true });
-  st.retro = (() => { try { return localStorage.getItem("msz.retro") !== "0"; } catch (_) { return true; } })();
+  // three looks: "snes" (16-bit), "nes" (8-bit) and "smooth"
+  st.look = (() => { try { const v = localStorage.getItem("msz.look"); if (["snes", "nes", "smooth"].includes(v)) return v; return localStorage.getItem("msz.retro") === "0" ? "smooth" : "snes"; } catch (_) { return "snes"; } })();
+  st.retro = st.look !== "smooth";
+  // The 8-bit console could only show colours from its own fixed list of about fifty (the 2C02 palette, as emulators render it),
+  // and only a handful at once. In 8-bit mode every colour on screen is first moved to its nearest entry in that list.
+  const NESPAL = ["7C7C7C","0000FC","0000BC","4428BC","940084","A80020","A81000","881400","503000","007800","006800","005800","004058","000000",
+    "BCBCBC","0078F8","0058F8","6844FC","D800CC","E40058","F83800","E45C10","AC7C00","00B800","00A800","00A844","008888",
+    "F8F8F8","3CBCFC","6888FC","9878F8","F878F8","F85898","F87858","FCA044","F8B800","B8F818","58D854","58F898","00E8D8","787878",
+    "FCFCFC","A4E4FC","B8B8F8","D8B8F8","F8B8F8","F8A4C0","F0D0B0","FCE0A8","F8D878","D8F878","B8F8B8","B8F8D8","00FCFC","F8D8F8"]
+    .map(h => [parseInt(h.slice(0, 2), 16) >> 3, parseInt(h.slice(2, 4), 16) >> 3, parseInt(h.slice(4, 6), 16) >> 3]);
+  const nearestNes = (r, g, b) => { let best = NESPAL[0], bd = 1e9; for (const p of NESPAL) { const dd = 2 * (p[0] - r) ** 2 + 4 * (p[1] - g) ** 2 + 3 * (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = p; } } return best; };
   st.pxd = window.devicePixelRatio || 1; let retroK = 3;
-  const mkPX = max => ({ lut: new Int32Array(32768).fill(-1), pal: [], frame: 0, max }), PX = mkPX(48);
+  const mkPX = (max, nes) => ({ lut: new Int32Array(32768).fill(-1), pal: [], frame: 0, max, nes }), PX = mkPX(48);
   const PX0 = PX;
-  function pxReset() { PX.pal = []; PX.lut.fill(-1); PX.frame = 0; }
+  function pxReset() { PX.pal = []; PX.lut.fill(-1); PX.frame = 0; PX.nes = st.look === "nes"; PX.max = PX.nes ? 16 : 48; }
   function pixelize(c, w, h, PX_) {
     const PX = PX_ || PX0, im = c.getImageData(0, 0, w, h), d = im.data;
     if (PX.frame++ % 40 === 0 || PX.pal.length < 8) {   // which colours the console gets: the ones drawn most, kept from frame to frame
       const cnt = new Uint32Array(32768); for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 127) cnt[((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3)]++;
       const idx = []; for (let b = 0; b < 32768; b++) if (cnt[b] > 3) idx.push(b); idx.sort((a, b) => cnt[b] - cnt[a]);
       let added = false;
-      for (const b of idx) { if (PX.pal.length >= PX.max) break; const r = b >> 10, g = (b >> 5) & 31, bl = b & 31; if (PX.pal.every(p => (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - bl) ** 2 > 5)) { PX.pal.push([r, g, bl]); added = true; } }
+      for (const b of idx) { if (PX.pal.length >= PX.max) break; let r = b >> 10, g = (b >> 5) & 31, bl = b & 31; if (PX.nes) [r, g, bl] = nearestNes(r, g, bl); if (PX.pal.every(p => (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - bl) ** 2 > (PX.nes ? 0 : 5))) { PX.pal.push([r, g, bl]); added = true; } }
       if (added) PX.lut.fill(-1);
     }
     const pal = PX.pal, lut = PX.lut, n = pal.length;
@@ -347,13 +357,13 @@
     // As big as the window allows, leaving room for the scoreboard and the commentary beneath.
     const full = document.fullscreenElement === $("stadium"), w = mcv.clientWidth, d = window.devicePixelRatio || 1;
     const room = full ? window.innerHeight - 250 : Math.min(window.innerHeight * 0.8, 900);
-    RETRO.on = st.retro; $("stadium").classList.toggle("retro", st.retro); $("retro").textContent = st.retro ? "16-bit" : "Smooth";
+    st.retro = st.look !== "smooth"; RETRO.on = st.retro; $("stadium").classList.toggle("retro", st.retro); $("stadium").classList.toggle("nes", st.look === "nes"); $("retro").textContent = { snes: "16-bit", nes: "8-bit", smooth: "Smooth" }[st.look];
     if (st.retro) {
-      const k = retroK = Math.max(2, Math.floor(Math.max(320, room) / 224)), lw = Math.ceil(w / k), V = sim.layout(lw, Math.max(150, Math.floor(Math.max(320, room) / k)));
+      const k = retroK = st.look === "nes" ? Math.max(3, Math.floor(Math.max(320, room) / 176)) : Math.max(2, Math.floor(Math.max(320, room) / 224)), lw = Math.ceil(w / k), V = sim.layout(lw, Math.max(150, Math.floor(Math.max(320, room) / k)));
       lo.width = lw; lo.height = V.h; mcv.style.height = V.h * k + "px"; mcv.width = Math.round(w * d); mcv.height = Math.round(V.h * k * d); st.pxd = 1; lx.setTransform(1, 0, 0, 1, 0, 0);
     } else { const V = sim.layout(w, Math.max(320, room)); mcv.style.height = V.h + "px"; mcv.width = w * d; mcv.height = V.h * d; mxReal.setTransform(d, 0, 0, d, 0, 0); st.pxd = d; }
     standKey = ""; pxReset(); }
-  $("retro").onclick = () => { st.retro = !st.retro; try { localStorage.setItem("msz.retro", st.retro ? "1" : "0"); } catch (_) { } sizeMatch(); renderKit(); };
+  $("retro").onclick = () => { st.look = { snes: "nes", nes: "smooth", smooth: "snes" }[st.look]; try { localStorage.setItem("msz.look", st.look); } catch (_) { } sizeMatch(); renderKit(); };
   const HELP = {
     inv: "Move with the arrow keys, WASD or the stick. With the ball: A shoots, B passes. Without it: A tackles, B switches player.",
     net: "Move to the dashed marker. Press A as it reaches you; the stick aims (up for deep, sideways for the lines). A also serves.",

@@ -227,3 +227,9 @@ details.why p.hist { border-left-color: var(--red); }
 .stadium.retro .prompt { font-family: 'Press Start 2P', monospace; font-size: 10px; line-height: 1.6; border-radius: 0; box-shadow: 3px 3px 0 #000; }
 .stadium.retro .playseg button { font-family: 'Press Start 2P', monospace; font-size: 9px; letter-spacing: 0; border-radius: 0 !important; }
 #kitc.retro { image-rendering: pixelated; }
+/* 8-bit: the console's own blacks, whites and a flat red; no glow */
+.stadium.nes .hud { background: #000; box-shadow: 0 0 0 3px #fcfcfc; border-color: #000; }
+.stadium.nes .hud .sc { background: #000; color: #fcfcfc; text-shadow: 3px 3px 0 #a81000; }
+.stadium.nes .hud .ck, .stadium.nes .billing { color: #fca044; }
+.stadium.nes #matchc { box-shadow: 0 0 0 3px #fcfcfc; }
+.stadium.nes .prompt { background: #f83800; color: #fcfcfc; }
