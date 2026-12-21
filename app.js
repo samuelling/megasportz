@@ -684,6 +684,9 @@
     const el = $("stick"), knob = el.querySelector("i"); let id = null;
     const at = e => { const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let x = (e.clientX - cx) / (r.width / 2), y = (e.clientY - cy) / (r.height / 2); const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } touchIn.x = x; touchIn.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
     el.addEventListener("pointerdown", e => { id = e.pointerId; el.setPointerCapture(id); at(e); });
+    // iOS: a held touch would otherwise start text selection or the callout menu
+    $("touchpad").addEventListener("touchstart", e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    $("touchpad").addEventListener("contextmenu", e => e.preventDefault());
     el.addEventListener("pointermove", e => { if (e.pointerId === id) at(e); });
     const up = e => { if (e.pointerId !== id) return; id = null; touchIn.x = touchIn.y = 0; knob.style.transform = ""; };
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
