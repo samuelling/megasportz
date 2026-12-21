@@ -250,3 +250,16 @@ details.why p.hist { border-left-color: var(--red); }
 .intro .go { margin-top: 8px; }
 .intro.closed .introbody { display: none; }
 .introtoggle { background: none; border: 0; color: var(--ink); font: 800 14px var(--disp); letter-spacing: .05em; text-transform: uppercase; text-decoration: underline; cursor: pointer; padding: 2px 0; }
+.intro .introbody { position: relative; }
+.introsteps { display: none; }
+.introx { position: absolute; top: 6px; right: 8px; background: none; border: 0; font: 400 24px/1 sans-serif; color: var(--ink); cursor: pointer; padding: 4px 8px; }
+@media (max-width: 640px) {
+  .intro { padding: 4px 10px 6px; }
+  .intro .introbody { padding: 10px 34px 10px 12px; box-shadow: 3px 3px 0 var(--ink); }
+  .intro .big { font-size: 15px; line-height: 1.4; margin: 0 0 6px; }
+  .intro .introdetail { display: none; font-size: 14px; }
+  .intro.open .introdetail { display: block; }
+  .introsteps { display: inline-block; background: none; border: 0; padding: 0; margin: 0 14px 0 0; font: 800 13px var(--disp); letter-spacing: .05em; text-transform: uppercase; text-decoration: underline; color: var(--ink); cursor: pointer; }
+  .intro .introbtns { display: inline-block; }
+  .intro .go { margin-top: 4px; padding: 8px 12px; font-size: 13px; }
+}

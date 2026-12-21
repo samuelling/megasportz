@@ -641,6 +641,8 @@
     if (seen || location.hash.length > 1 || new URLSearchParams(location.search).get("room")) { el.classList.add("closed"); $("introtoggle").hidden = false; }
     $("introgo").onclick = () => { set(true); show("map"); $("steps").scrollIntoView({ behavior: "smooth" }); };
     $("introtoggle").onclick = () => set(false);
+    $("introx").onclick = () => set(true);
+    $("introsteps").onclick = () => { const o = el.classList.toggle("open"); $("introsteps").setAttribute("aria-expanded", o); $("introsteps").textContent = o ? "Less ▴" : "How it works ▾"; };
   })();
   readHash(); setEra(); relayout(); modeUI(); yearUI(); regen(); poolUI(); drawMap();
   // ======================= play =======================
