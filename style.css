@@ -240,3 +240,13 @@ details.why p.hist { border-left-color: var(--red); }
 .stadium.retro .jlyric { font-family: 'Press Start 2P', monospace; font-size: 11px; line-height: 1.8; letter-spacing: 0; }
 .anthemsec { margin-top: 22px; }
 .mwhere { margin-top: 14px; } .mwhere summary { cursor: pointer; font: 800 15px var(--disp); letter-spacing: .05em; text-transform: uppercase; padding: 6px 0; }
+
+/* ---- what this is ---- */
+.intro { max-width: 980px; margin: 0 auto; padding: 4px 16px 10px; }
+.intro .introbody { background: #fffdf5; border: 2px solid var(--ink); border-radius: 6px; padding: 16px 20px 18px; box-shadow: 4px 4px 0 var(--ink); }
+.intro .big { font-size: 19px; line-height: 1.45; margin: 0 0 10px; }
+.intro ol { margin: 0 0 8px; padding-left: 22px; line-height: 1.5; }
+.intro li { margin: 4px 0; }
+.intro .go { margin-top: 8px; }
+.intro.closed .introbody { display: none; }
+.introtoggle { background: none; border: 0; color: var(--ink); font: 800 14px var(--disp); letter-spacing: .05em; text-transform: uppercase; text-decoration: underline; cursor: pointer; padding: 2px 0; }

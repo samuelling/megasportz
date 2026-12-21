@@ -634,6 +634,14 @@
   $("reroll").onclick = reroll; $("reroll2").onclick = reroll;
   let rz = 0; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (st.panel === "map") drawMap(); if (st.panel === "kit") renderKit(); if (st.panel === "match") sizeMatch(); }, 120); });
 
+  // the explanation at the top: shown on a first visit, folded to a "What is this?" link once dismissed
+  (function intro() {
+    const el = $("intro"), seen = (() => { try { return localStorage.getItem("msz.intro") === "1"; } catch (_) { return false; } })();
+    const set = closed => { el.classList.toggle("closed", closed); $("introtoggle").hidden = !closed; try { localStorage.setItem("msz.intro", closed ? "1" : "0"); } catch (_) { } };
+    if (seen || location.hash.length > 1 || new URLSearchParams(location.search).get("room")) { el.classList.add("closed"); $("introtoggle").hidden = false; }
+    $("introgo").onclick = () => { set(true); show("map"); $("steps").scrollIntoView({ behavior: "smooth" }); };
+    $("introtoggle").onclick = () => set(false);
+  })();
   readHash(); setEra(); relayout(); modeUI(); yearUI(); regen(); poolUI(); drawMap();
   // ======================= play =======================
   // Watch: the computer plays both sides. Play the computer: you take the home side (yellow ring, P1).
