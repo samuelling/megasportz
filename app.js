@@ -388,6 +388,7 @@
     const n = S.genes.team.v, shown = st.sim.nShow, f = S.genes.form.v;
     $("matchfine").textContent = (n > shown && !["race", "jdg", "cmb", "tgt", "fld"].includes(f) ? "Showing " + shown + " a side of the " + n + " so you can see what is going on. " : "") + "Every line under the pitch names the rule that just did something.";
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+    walkOn();
   }
   function billing() {
     const S = st.S, Y = S.year != null ? S.year : NOW, where = st.mode === "world" && st.place && st.place.country ? GEO.nice(st.place.country) : "";
@@ -458,8 +459,20 @@
   $("pp").onclick = () => { st.paused = !st.paused; $("pp").textContent = st.paused ? "Play" : "Pause"; };
   $("spd").onclick = () => { st.speed = st.speed === 1 ? 2 : st.speed === 2 ? 4 : 1; $("spd").textContent = "Speed " + st.speed + "×"; };
   $("again").onclick = () => startMatch();
-  st.sound = false; let lastFlash = null, playedEnd = null;
-  $("snd").onclick = async () => { st.sound = !st.sound; $("snd").textContent = st.sound ? "Sound on" : "Sound off"; if (st.sound) { await getBand(); } else stopMusic(); };
+  // Sound is on unless you turned it off (remembered). Browsers only allow audio after a tap or key press, so the
+  // band is woken by the first one anywhere on the page.
+  st.sound = (() => { try { return localStorage.getItem("msz.sound") !== "0"; } catch (_) { return true; } })();
+  let lastFlash = null, playedEnd = null;
+  const sndLabel = () => { $("snd").textContent = st.sound ? "Sound on" : "Sound off"; $("snd").classList.toggle("on", st.sound); };
+  sndLabel();
+  $("snd").onclick = async () => { st.sound = !st.sound; try { localStorage.setItem("msz.sound", st.sound ? "1" : "0"); } catch (_) { } sndLabel(); if (st.sound) { await getBand(); walkOn(); } else stopMusic(); };
+  const unlock = () => { if (st.sound) getBand().then(() => { if (st.panel === "match" && !(bandLive && bandLive.piece)) walkOn(); }).catch(() => { }); window.removeEventListener("pointerdown", unlock, true); window.removeEventListener("keydown", unlock, true); };
+  window.addEventListener("pointerdown", unlock, true); window.addEventListener("keydown", unlock, true);
+  // the teams walk out to the sport's own music: the short version, so the match is not kept waiting
+  function walkOn() {
+    if (!st.sound || !bandLive || bandLive.ctx.state !== "running" || st.panel !== "match") return;
+    const mu = music(); bandLive.stop(); setTimeout(() => { if (st.panel !== "match") return; bandLive.play(mu.sting); rollLoop(mu.sting); }, 200);
+  }
   let lastSting = -1e9;
   function matchSounds(m) {
     if (!st.sound || !bandLive) return;
