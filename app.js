@@ -16,9 +16,11 @@
     let m = location.hash.match(/w=(-?[\d.]+),(-?[\d.]+),(\d+)/);
     if (m) { st.mode = "world"; const q = GEO.proj(+m[1], +m[2]); st.pins.world = { x: q[0], y: q[1] }; st.reroll = +m[3]; }
     else { m = location.hash.match(/p=([\d.]+),([\d.]+),(\d+)/); if (m) { st.pins.space = { x: Math.min(1, +m[1]), y: Math.min(1, +m[2]) }; st.reroll = +m[3]; } }
+    const om = location.hash.match(/o=([\w:,]+)/);
+    if (om) om[1].split(",").forEach(q => { const [k, v] = q.split(":"), G = GENE[k]; if (G && v && (G.num ? +v >= 1 && +v <= 18 : G.opts[v])) st.ov[k] = v; });
     st.pin = st.pins[st.mode];
   }
-  function writeHash() { history.replaceState(null, "", (st.mode === "world" ? "#w=" + st.ll[0] + "," + st.ll[1] + "," + st.reroll : "#p=" + st.pin.x.toFixed(3) + "," + st.pin.y.toFixed(3) + "," + st.reroll) + (st.year !== NOW ? ";y=" + st.year : "") + (Math.abs(cfg.pool - POOL0) > 0.001 ? ";r=" + cfg.pool.toFixed(3) : "")); }
+  function writeHash() { history.replaceState(null, "", (st.mode === "world" ? "#w=" + st.ll[0] + "," + st.ll[1] + "," + st.reroll : "#p=" + st.pin.x.toFixed(3) + "," + st.pin.y.toFixed(3) + "," + st.reroll) + (st.year !== NOW ? ";y=" + st.year : "") + (Math.abs(cfg.pool - POOL0) > 0.001 ? ";r=" + cfg.pool.toFixed(3) : "") + (Object.keys(st.ov).length ? ";o=" + Object.keys(st.ov).map(k => k + ":" + st.ov[k]).join(",") : "")); }
 
   // ---------- time ----------
   function eraFor(Y) { return { year: Y, genes: id => eraOf(id, Y).g, note: (id, k) => eraOf(id, Y).notes[k] || null, pop: id => GEO.popAt(id, Y) }; }
@@ -57,8 +59,8 @@
     if (W) { const R = poolKm(u); lab = R === Infinity ? "Whole world" : R === 0 ? "Pinpoint" : "≈ " + fmtKm(R); }
     else { const sv = poolS(u); lab = sv === Infinity ? "Whole map" : sv < 0.012 ? "Pinpoint" : sv < 0.04 ? "Tight" : sv < 0.12 ? "Neighbourhood" : sv < 0.4 ? "Wide" : "Most of the map"; }
     $("poollabel").textContent = lab;
-    const flat = W ? poolKm(u) === Infinity : poolS(u) === Infinity, nearly = W ? poolKm(u) > 6000 : poolS(u) > 0.4;
-    $("poolinfo").textContent = "pooling window · blending " + n + (n === 1 ? " sport" : " sports") + (W && st.place && st.place.R > 0 && st.place.samples ? " · " + st.place.samples + " land points" : "") + (flat ? " · every tap gives this same sport" : nearly ? " · taps barely change it now" : "");
+    const flat = W ? poolKm(u) === Infinity : poolS(u) === Infinity;
+    $("poolinfo").textContent = "pooling window · " + n + (n === 1 ? " sport" : " sports") + (W && st.place && st.place.R > 0 && st.place.samples ? " · " + st.place.samples + " land points" : "") + (flat ? " · any can lend to any" : "");
     const sl = $("pool"); if (document.activeElement !== sl) sl.value = Math.round(u * 1000);
     $("poolpre").innerHTML = POOLPRE.map(p => `<button data-u="${p[0]}" class="${Math.abs(p[0] - u) < 0.005 ? "on" : ""}">${esc(W ? p[1] : p[2])}</button>`).join("");
     document.querySelectorAll("#poolpre button").forEach(b => b.onclick = () => setPool(+b.dataset.u, true));
@@ -86,7 +88,7 @@
     writeHash(); renderHere(); if (typeof poolUI === "function" && $("poollabel")) poolUI();
     if (st.panel === "rules") renderRules(); if (st.panel === "kit") renderKit(); if (st.panel === "match") { startMatch(); renderAnthem(); } if (st.panel === "shop") renderShop();
   }
-  const donorName = d => d === "committee" ? "the committee" : d === "you" ? "you, in the workshop" : SPORT[d].name.toLowerCase();
+  const donorName = d => d === "committee" ? "the rule makers" : d === "you" ? "you, in the workshop" : SPORT[d].name.toLowerCase();
   const donorCol = d => SPORT[d] ? FAMILIES[SPORT[d].fam].c : "#1c2a3a";
   // Ingredient chips: all of them for a small blend; the top few and a count for a wide pool.
   const chipsFor = rec => { const top = rec.slice(0, 8), rest = rec.slice(8); return top.map(t => chip(t.id, Math.round(t.w * 100) + "%")).join("") + (rest.length ? `<span class="chip more">+${rest.length} more · ${Math.round(rest.reduce((a, t) => a + t.w, 0) * 100)}%</span>` : ""); };
@@ -96,8 +98,8 @@
   const map = $("map"), mc = map.getContext("2d");
   const isW = () => st.mode === "world";
   const LEDE = {
-    space: "<b>Step 1.</b> Each dot is a real sport, placed by how its rules work, not by where it is played. Close together means built alike. Lines show who borrowed from whom. The gaps are sports nobody plays yet. <b>Tap or drag anywhere.</b> Drag the year back and sports not yet invented fade to ghosts, the rest shrink or grow with how widely they were played, and each one shifts to where its rules stood then.",
-    world: "<b>Step 1.</b> The same sports on the globe. Each dot sits where that sport was invented or first written down, and the tint shows which family of games is biggest locally. <b>Tap a place</b> to blend what gets played there. Dotted lines run back to where each ingredient came from. Drag the year back to see what was played there then, and how.",
+    space: "Each dot is a real sport. Close together means their rules are alike, and lines show who borrowed from whom. <b>Tap anywhere to make a new sport</b> out of what is nearby.",
+    world: "The same sports, each where it was invented. <b>Tap a place to make a new sport</b> out of what gets played there.",
   };
   function mapSize() { const w = map.clientWidth, h = isW() ? Math.round(w / GEO.ASPECT) : Math.round(Math.min(w * 1.06, window.innerHeight * 0.62)), d = window.devicePixelRatio || 1; map.style.height = h + "px"; map.width = w * d; map.height = h * d; mc.setTransform(d, 0, 0, d, 0, 0); return [w, h]; }
   const toS = (x, y, w, h) => [w / 2 + (x - st.vx) * w * st.zoom, h / 2 + (y - st.vy) * h * st.zoom];
@@ -189,8 +191,13 @@
       if (rx > 6) { mc.beginPath(); mc.ellipse(pin[0], pin[1], rx, ry, 0, 0, 7); mc.fillStyle = "rgba(210,69,46,.07)"; mc.fill(); mc.strokeStyle = "rgba(210,69,46,.7)"; mc.lineWidth = 2; mc.setLineDash([6, 4]); mc.stroke(); }
     }
     mc.restore(); mc.setLineDash([]);
-    rec.forEach(t => { const p = P(t.id); if (!p) return; mc.strokeStyle = "rgba(28,42,58," + Math.min(0.85, 0.25 + t.w * 3) + ")"; mc.lineWidth = Math.max(0.7, 1 + t.w * (W ? 4 : 7) - (rec.length > 8 ? 0.6 : 0)); mc.setLineDash([2, 4]); mc.beginPath(); mc.moveTo(pin[0], pin[1]); mc.lineTo(p[0], p[1]); mc.stroke(); mc.setLineDash([]); });
-    const inRec = {}; rec.slice(0, 8).forEach(t => inRec[t.id] = t.w);
+    const lend = st.S ? st.S.adds.map(a => a.from) : [], par = st.S ? st.S.base : null;
+    rec.concat(lend.filter(id => !rec.some(t => t.id === id)).map(id => ({ id }))).forEach(t => {
+      const p = P(t.id), k = t.id === par ? 2 : lend.includes(t.id) ? 1 : 0; if (!p) return;
+      mc.strokeStyle = k ? "#1c2a3a" : "rgba(28,42,58,.22)"; mc.lineWidth = k === 2 ? (W ? 3 : 4.5) : k ? (W ? 2 : 2.6) : 1; mc.setLineDash(k === 2 ? [] : k ? [6, 5] : [2, 4]);
+      mc.beginPath(); mc.moveTo(pin[0], pin[1]); mc.lineTo(p[0], p[1]); mc.stroke(); mc.setLineDash([]);
+    });
+    const inRec = {}; if (par) inRec[par] = 1; lend.forEach(id => inRec[id] = 1);
     const order = SPORTS.slice().sort((a, b) => (inRec[a.id] ? 9 : 0) + a.pop - ((inRec[b.id] ? 9 : 0) + b.pop)), boxes = [];
     // not yet played (or no longer): a ghost on the rules map, nothing on the globe
     if (!W) SPORTS.forEach(s => { if (live(s.id)) return; const p = P(s.id), r = 3 * Math.sqrt(z); mc.setLineDash([2, 2]); mc.strokeStyle = FAMILIES[s.fam].c + "99"; mc.lineWidth = 1.2; mc.beginPath(); mc.arc(p[0], p[1], r, 0, 7); mc.stroke(); mc.setLineDash([]); if (st.picked === s.id) { mc.strokeStyle = "#d2452e"; mc.lineWidth = 2.5; mc.beginPath(); mc.arc(p[0], p[1], r + 4, 0, 7); mc.stroke(); } });
@@ -216,14 +223,29 @@
     mc.strokeStyle = "#1c2a3a"; mc.lineWidth = 3; mc.beginPath(); mc.arc(pin[0], pin[1], 11, 0, 7); mc.stroke(); mc.strokeStyle = "#d2452e"; mc.lineWidth = 2; mc.beginPath(); mc.arc(pin[0], pin[1], 11, 0, 7); mc.moveTo(pin[0] - 17, pin[1]); mc.lineTo(pin[0] - 5, pin[1]); mc.moveTo(pin[0] + 5, pin[1]); mc.lineTo(pin[0] + 17, pin[1]); mc.moveTo(pin[0], pin[1] - 17); mc.lineTo(pin[0], pin[1] - 5); mc.moveTo(pin[0], pin[1] + 5); mc.lineTo(pin[0], pin[1] + 17); mc.stroke();
     mc.fillStyle = "#d2452e"; mc.beginPath(); mc.arc(pin[0], pin[1], 2.5, 0, 7); mc.fill();
   }
+  // "Take [netball]. Put everyone on ice skates, like [speed skating]. Then, to make it work, ..."
+  const slink = (id, tap) => tap ? `<button class="sl" data-s="${id}"><i style="background:${donorCol(id)}"></i>${esc(spoken(id))}</button>` : `<b class="sl"><i style="background:${donorCol(id)}"></i>${esc(spoken(id))}</b>`;
+  const pitchHTML = (S, tap) => `Take ${slink(S.base, tap)}. ` + S.bits.map(b => esc(cap1(b.t)) + ", like " + slink(b.from, tap) + ".").join(" ") + (S.then ? ` Then, to make it work, ${esc(S.then)}.` : "");
+  const mineHTML = S => S.mine.length ? `<p class="mine"><b>Your own rules are on:</b> ${S.mine.map(k => esc(GENE[k].label.toLowerCase())).join(", ")}. <button class="unmine">Clear them</button></p>` : "";
+  const wireMine = () => document.querySelectorAll(".unmine").forEach(b => b.onclick = () => { st.ov = {}; regen(); if (st.panel === "map") drawMap(); });
+  async function shareIt(e) {
+    const b = e.currentTarget, url = location.href, text = st.S.name + ": " + (st.S.pitch || "a real sport") , say = t => { b.textContent = t; setTimeout(() => b.textContent = "Share this sport", 1800); };
+    try { if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ title: "MEGAsportz: " + st.S.name, text, url }); return; } await navigator.clipboard.writeText(text + "\n" + url); say("Link copied"); }
+    catch (err) { if (!err || err.name !== "AbortError") say("Copy the address bar instead"); }
+  }
   function renderHere() {
-    const S = st.S, f = S.genes.form.v, pure = S.recipe.length === 1 || S.recipe[0].w > 0.9;
+    const S = st.S, f = S.genes.form.v, pure = S.pure;
     const past = st.year !== NOW, when = past ? " in " + yearText(st.year) : "";
-    const R = isW() ? st.place.R : 0, verb = past ? "What was played " : "What gets played ";
-    const kind = isW() ? (R === Infinity ? verb + "across all the world's land" + when : R > 0 ? verb + "within " + fmtKm(R) + " of " + (st.place.country ? GEO.nice(st.place.country) : "here") + when : st.place.country ? verb + "in " + GEO.nice(st.place.country) + when : "Open water: the sea, plus what reaches here from land" + when) : (pure ? "You are standing on a real sport" + (past ? ", as played" + when : "") : (past ? "A sport nobody played" + when : "A sport nobody plays"));
-    $("here").innerHTML = `<div class="kind">${esc(kind)} · ${esc(GENE.form.opts[f][0])} game</div><div class="nm">${esc(S.name)}</div>
-      <div class="bar">${S.recipe.map(t => `<span style="width:${t.w * 100}%;background:${donorCol(t.id)}"></span>`).join("")}</div>
-      <div class="chips">${chipsFor(S.recipe)}</div>`;
+    const R = isW() ? st.place.R : 0, verb = past ? "Made from what was played " : "Made from what gets played ";
+    const kind = isW() ? (R === Infinity ? verb + "across all the world's land" + when : R > 0 ? verb + "within " + fmtKm(R) + " of " + (st.place.country ? GEO.nice(st.place.country) : "here") + when : st.place.country ? verb + "in " + GEO.nice(st.place.country) + when : "Open water: made from the sea, plus what reaches here from land" + when) : (pure ? "You are standing on a real sport" + (past ? ", as played" + when : "") : (past ? "A sport nobody played" + when : "A sport nobody plays"));
+    const pitch = S.adds.length ? pitchHTML(S, true) : pure ? (S.mine.length ? "This is " + slink(S.base) + " with your own rules." : "This one is real. Tap a gap between the dots for a sport nobody plays, or ask for another version of this one.") : "Close enough to " + slink(S.base) + " that nothing needed to change.";
+    $("here").innerHTML = `<div class="kind">${esc(kind)} · ${esc(GENE.form.opts[f][0])}${["race", "fld"].includes(f) ? "" : " game"}</div><div class="nm">${esc(S.name)}</div>
+      <p class="pitch">${pitch}</p>${mineHTML(S)}
+      <div class="next two"><button class="ghost" id="again1">Another version</button><button class="go" id="golaws">Rulebook →</button></div>
+      <div class="extras"><details class="near"><summary>What it drew on</summary><div class="bar">${S.recipe.map(t => `<span style="width:${t.w * 100}%;background:${donorCol(t.id)}"></span>`).join("")}</div><div class="chips">${chipsFor(S.recipe)}</div></details>
+      <button class="share" id="share">Share this sport</button></div>`;
+    $("again1").onclick = () => { reroll(); drawMap(); }; $("golaws").onclick = () => go("rules"); $("share").onclick = shareIt; wireMine();
+    $("here").querySelectorAll(".sl").forEach(b => b.onclick = () => { st.picked = b.dataset.s; renderHere(); drawMap(); const c = $("sportcard"); if (c.scrollIntoView) c.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
     const c = $("sportcard"), s = st.picked && SPORT[st.picked];
     if (s) {
       const Y = st.year, alive = existsAt(s.id, Y), E = eraOf(s.id, Y), diff = Object.keys(E.notes);
@@ -260,29 +282,36 @@
   document.querySelectorAll("#modeseg button").forEach(b => b.onclick = () => setMode(b.dataset.m));
 
   // ---------- step 2: the rulebook ----------
-  function ruleSrc(k) {
-    const G = st.S.genes[k], gd = GENE[k], opt = gd.num ? null : gd.opts[G.v], tag = opt ? TAGS[opt[1]] : null;
-    const Y = st.S.year != null ? st.S.year : NOW, then = G.hist && SPORT[G.donor] ? " as played in " + esc(yearText(Y)) : "";
-    const who = G.donor === "committee" ? "amended by the committee" : G.donor === "you" ? "spliced in by you" : (G.blend ? "an average; nearest is " : "from ") + esc(SPORT[G.donor].name.toLowerCase()) + then;
-    const why = (G.hist ? `<p class="hist"><b>In ${esc(yearText(Y))}.</b> ${esc(G.hist)}</p>` : "") + (opt && opt[2] ? `<p>${esc(opt[2])}</p>` : "");
-    return `<div class="src"><i style="width:9px;height:9px;border-radius:50%;background:${donorCol(G.donor)};display:inline-block;border:1px solid #1c2a3a"></i>${who}${tag ? `<span class="tagp" style="background:${tag.c}">${tag.n}</span>` : ""}</div>` + (why ? `<details class="why"${G.hist ? " open" : ""}><summary>${G.hist ? "Then and now" : "Why this rule exists"}</summary>${why}</details>` : "");
+  // Where a trait came from. The parent sport's own rules go unmarked; only what was borrowed or had to change is called out.
+  function fromLine(k) {
+    const G = st.S.genes[k], Y = st.S.year != null ? st.S.year : NOW, then = G.hist && SPORT[G.donor] ? " as played in " + esc(yearText(Y)) : "";
+    if (G.role === "borrow") return `<div class="src borrow"><i style="background:${donorCol(G.donor)}"></i>From ${esc(spoken(G.donor))}${then}</div>`;
+    if (G.role === "you") return `<div class="src you">Your rule</div>`;
+    if (G.role === "fix" || G.role === "follow") return `<div class="src changed">Changed to fit</div>${G.why ? `<p class="fit">${esc(G.why)}</p>` : ""}`;
+    return "";
   }
+  function whyFold(k) {
+    const G = st.S.genes[k], gd = GENE[k], opt = gd.num ? null : gd.opts[G.v], tag = opt && opt[2] ? TAGS[opt[1]] : null, Y = st.S.year != null ? st.S.year : NOW;
+    const why = (G.hist ? `<p class="hist"><b>In ${esc(yearText(Y))}.</b> ${esc(G.hist)}</p>` : "") + (opt && opt[2] ? `<p>${tag ? `<span class="tagp" style="background:${tag.c}">${tag.n}</span> ` : ""}${esc(opt[2])}</p>` : "");
+    return why ? `<details class="why"${G.hist ? " open" : ""}><summary>${G.hist ? "Then and now" : "Why this rule exists"}</summary>${why}</details>` : "";
+  }
+  const ruleSrc = k => fromLine(k) + whyFold(k);
+  // A rule can speak for two traits (the ball and what moves it): show the one that is news.
+  const lead = r => ["you", "borrow", "fix", "follow"].map(o => (r.ks || [r.k]).find(k => st.S.genes[k].role === o)).find(Boolean) || r.k;
   function renderRules() {
     const S = st.S, rb = st.rb, f = S.genes.form.v;
     const Yr = S.year != null ? S.year : NOW, PR = st.mode === "world" && st.place ? st.place.R : 0;
     const whereW = st.mode !== "world" || !st.place ? "" : PR === Infinity ? " anywhere on Earth" : PR > 0 ? " within " + fmtKm(PR) + (st.place.country ? " of " + GEO.nice(st.place.country) : "") : st.place.country ? " in " + GEO.nice(st.place.country) : "";
-    let h = `<div class="rb-sub">Step 2 · the laws of</div><div class="rb-name">${esc(S.name)}</div>${Yr !== NOW ? `<div class="rb-when">as it might have been played${esc(whereW)} in ${esc(yearText(Yr))}</div>` : whereW ? `<div class="rb-when">as it might be played${esc(whereW)} today</div>` : ""}<div class="chips">${chipsFor(S.recipe)}</div>`;
-    h += `<div class="goal"><div class="l">The object of the game</div><p>${esc(rb.goal)}</p></div><p class="eff">${esc(rb.eff)}</p>`;
-    h += `<div style="margin-top:8px"><b style="font:800 13px var(--disp);letter-spacing:.08em;text-transform:uppercase">${esc(GENE.form.opts[f][0])} game</b>${ruleSrc("form")}</div>`;
-    rb.secs.forEach(s => { if (!s.rules.length) return; h += `<h3>${esc(s.title)}</h3><ol class="rules">` + s.rules.map(r => `<li id="rule-${r.k}"><span class="n">${r.n}</span><span class="tx">${esc(r.text)}</span>${ruleSrc(r.k)}</li>`).join("") + `</ol>`; });
-    if (S.patches.length) h += `<h3>Committee amendments</h3><p class="fine">Where the inherited rules could not physically work together, a committee changed one. Real sports are full of these.</p><ul class="amend">` + S.patches.map(p => `<li><b>${esc(GENE[p.k].label)}:</b> ${esc(p.why)}</li>`).join("") + `</ul>`;
+    let h = `<div class="rb-sub">Step 2 · the laws of</div><div class="rb-name">${esc(S.name)}</div>${Yr !== NOW ? `<div class="rb-when">as it might have been played${esc(whereW)} in ${esc(yearText(Yr))}</div>` : whereW ? `<div class="rb-when">as it might be played${esc(whereW)} today</div>` : ""}${S.adds.length ? `<p class="pitch">${pitchHTML(S, false)}</p>` : ""}${mineHTML(S)}`;
+    h += `<div class="goal"><div class="l">The object of the game</div><p>${esc(rb.goal)}</p>${rb.goalKs.map(fromLine).join("")}</div><p class="eff">${esc(rb.eff)}</p>`;
+    if (S.adds.length) h += `<p class="fine key">Unmarked rules are ${esc(spoken(S.base))}'s own. Only the borrowed and changed ones are labelled.</p>`;
+    rb.secs.forEach(s => { if (!s.rules.length) return; h += `<h3>${esc(s.title)}</h3><ol class="rules">` + s.rules.map(r => { const k = lead(r), role = S.genes[k].role; return `<li id="rule-${r.k}" class="r-${role}"><span class="n">${r.n}</span><span class="tx">${esc(r.text)}</span>${[...new Set([k].concat(r.ks || []).map(fromLine))].join("")}${whyFold(k)}</li>`; }).join("") + `</ol>`; });
     // ledger
     const tot = rb.total, keys = Object.keys(TAGS).filter(k => rb.ledger[k]);
     h += `<h3>Why it is like this</h3><div class="ledger"><div class="bar">${keys.map(k => `<span style="width:${rb.ledger[k] / tot * 100}%;background:${TAGS[k].c}"></span>`).join("")}</div><div class="legend">${keys.map(k => `<span><i style="background:${TAGS[k].c}"></i>${TAGS[k].n} ${rb.ledger[k]}</span>`).join("")}</div></div>`;
     const acc = (rb.ledger.A || 0) + (rb.ledger.C || 0) + (rb.ledger.M || 0);
-    h += `<p>Of the ${tot} choices that define this sport and its kit, ${acc} trace back to an accident, a custom or a commercial decision in one of its ancestors${rb.ledger.S ? ", " + rb.ledger.S + " to somebody getting hurt" : ""}, and ${rb.ledger.P || 0} were the practical choice at the time, though usually one of several that would have worked. Move the pin a little and most of them change, and the game still plays.</p>`;
-    if (rb.dormant.length) h += `<p class="dorm"><b>Recessive traits.</b> Inherited, but with nothing to act on in this kind of game: ${rb.dormant.map(k => esc(GENE[k].label.toLowerCase()) + " (" + esc(GENE[k].opts[S.genes[k].v][0].toLowerCase()) + ")").join("; ")}.</p>`;
-    $("rulebook").innerHTML = h;
+    h += `<p>Of the ${tot} choices that define this sport and its kit, ${acc} began as an accident, a custom or a commercial decision${rb.ledger.S ? ", " + rb.ledger.S + " because somebody got hurt" : ""}, and ${rb.ledger.P || 0} were the practical choice at the time, though usually one of several that would have worked.</p>`;
+    $("rulebook").innerHTML = h; wireMine();
   }
 
   // ---------- step 3: the kit ----------
@@ -398,7 +427,7 @@
     const rb = st.rb, num = {}; rb.secs.forEach(s => s.rules.forEach(r => num[r.k] = r.n));
     const c = st.caps;
     if (!c.length) { $("capbox").innerHTML = `<div class="now">${esc(rb.goal)}</div><div class="rule">The object of the game</div>`; return; }
-    const tagOf = k => k && st.S.genes[k] ? (num[k] ? "Rule " + num[k] + " · " : "") + esc(GENE[k].label) + (SPORT[st.S.genes[k].donor] ? " · from " + esc(SPORT[st.S.genes[k].donor].name.toLowerCase()) : "") : "";
+    const tagOf = k => k && st.S.genes[k] ? (num[k] ? "Rule " + num[k] + " · " : "") + esc(GENE[k].label) + ({ borrow: () => " · from " + esc(spoken(st.S.genes[k].donor)), follow: () => " · changed to fit", fix: () => " · changed to fit", you: () => " · your rule" }[st.S.genes[k].role] || (() => ""))() : "";
     $("capbox").innerHTML = `<div class="now">${esc(c[0].text)}</div><div class="rule">${tagOf(c[0].k)}</div>` + c.slice(1, 3).map(o => `<div class="old">${esc(o.text)}</div>`).join("");
   }
   function hud() {
@@ -484,7 +513,7 @@
   document.addEventListener("fullscreenchange", () => { $("fs").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; setTimeout(sizeMatch, 60); });
 
   // ---------- workshop ----------
-  const SL = [["kit", "Kit counts toward likeness", 0, 3, 0.1, "At zero the map ignores clothing entirely and sorts by rules alone."], ["lineage", "Ancestry pulls relatives together", 0, 1.5, 0.05, "At zero, a parent and child sit together only if their rules still match."], ["pull", "Pull of popular sports", 0, 2, 0.1, "How much harder a globally popular sport tugs on a blend than an obscure one."], ["sharp", "Sharpness of the blend", 0.6, 3, 0.1, "High: mostly the nearest sport. Low: an even stew of the neighbourhood."], ["k", "Neighbours in the mix", 2, 8, 1, "How many nearby sports may contribute at the default window. Widening the pooling window on Step 1 raises this, up to all of them."]];
+  const SL = [["kit", "Kit counts toward likeness", 0, 3, 0.1, "At zero the map ignores clothing entirely and sorts by rules alone."], ["lineage", "Ancestry pulls relatives together", 0, 1.5, 0.05, "At zero, a parent and child sit together only if their rules still match."], ["pull", "Pull of popular sports", 0, 2, 0.1, "How much likelier a globally popular sport is to be chosen than an obscure one."], ["sharp", "Sharpness of the pick", 0.6, 3, 0.1, "High: nearly always the nearest sports. Low: any sport in the neighbourhood."], ["k", "Neighbours in the mix", 2, 8, 1, "How many nearby sports there are to choose from at the default window. Widening the pooling window on Step 1 raises this, up to all of them."]];
   function renderShop() {
     if (!$("sliders").children.length) {
       $("sliders").innerHTML = SL.map(s => `<label>${s[1]} <output id="o-${s[0]}">${cfg[s[0]]}</output><input type="range" id="s-${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${cfg[s[0]]}"><small>${s[5]}</small></label>`).join("");
@@ -495,7 +524,7 @@
       if (G.group !== grp) { grp = G.group; h += `<h4>${grp === "core" ? "How it plays" : "What they wear"}</h4>`; }
       const set = st.ov[G.k] != null;
       if (G.num) h += `<label class="${set ? "set" : ""}">${esc(G.label)}<input type="number" min="1" max="18" data-k="${G.k}" value="${S.genes[G.k].v}"></label>`;
-      else h += `<label class="${set ? "set" : ""}">${esc(G.label)}<select data-k="${G.k}"><option value="">Inherited: ${esc(G.opts[S.genes[G.k].v][0])}</option>${Object.keys(G.opts).map(o => `<option value="${o}" ${set && st.ov[G.k] === o ? "selected" : ""}>${esc(G.opts[o][0])}</option>`).join("")}</select></label>`;
+      else h += `<label class="${set ? "set" : ""}">${esc(G.label)}<select data-k="${G.k}"><option value="">As made: ${esc(G.opts[S.genes[G.k].v][0])}</option>${Object.keys(G.opts).map(o => `<option value="${o}" ${set && st.ov[G.k] === o ? "selected" : ""}>${esc(G.opts[o][0])}</option>`).join("")}</select></label>`;
     });
     $("splice").innerHTML = h;
     $("splice").querySelectorAll("select,input").forEach(el => el.onchange = () => { const k = el.dataset.k; if (el.value === "") delete st.ov[k]; else st.ov[k] = el.value; regen(); });
@@ -506,10 +535,17 @@
   function renderNotes() {
     $("notes").innerHTML = `<h3>What this is</h3>
 <p>The philosopher Bernard Suits defined playing a game as “the voluntary attempt to overcome unnecessary obstacles.” A game has a goal you could reach easily (put the ball in the hole), rules that forbid the easy way (not with your hands, from 400 yards, with a stick), and players who accept those rules only because without them there would be no game. He called that acceptance the lusory attitude.</p>
-<p>If that is right, the rules of any sport are a list of obstacles that could have been otherwise. This page tests the idea. It takes 82 real sports, breaks each into the same 27 traits, and lets you recombine them.</p>
+<p>If that is right, the rules of any sport are a list of obstacles that could have been otherwise. This page plays with the idea. It takes 82 real sports, breaks each into the same 27 traits, and makes new ones out of them.</p>
 <h3>How the map is made</h3>
 <p>Each sport is scored on 19 traits of play (what kind of game it is, what the object is, how it may be moved, whether you can run with it, what happens when it hits the ground, how you score, who decides) and 8 traits of kit. Two sports are close on the map when many traits match; the layout is multidimensional scaling of those distances, so only nearness means anything, not left or right. Physical education teachers sort games into four families by their central problem (invasion, net and wall, striking and fielding, target); those families show up here as continents without being told to.</p>
-<p>Put the pin down and the nearest sports are weighted by distance and by how widely they are played. The kind of game is decided by vote. Every other trait is inherited from one neighbour, drawn in proportion to its weight, which is why each rule in the rulebook names its donor. Where two inherited rules cannot coexist (skates on sand, a table for eleven a side) a committee amends one and says so.</p>
+<h3>How a new sport is made</h3>
+<p>Real sports are rarely stitched together rule by rule. Somebody takes a game they know, changes one or two things about it (hangs up a basket, moves it onto ice, swaps the ball), and the rest of the rules shift until it works. This does the same, in three steps.</p>
+<ul>
+<li><b>A parent.</b> The sports near the pin are weighted by distance and by how widely they are played. The commonest kind of game among them wins, and one sport of that kind is drawn as the parent. It supplies every rule and the whole kit to begin with.</li>
+<li><b>One or two borrowed ideas.</b> An idea is a set of rules that travel together: where it is played (the ground and how you get about), what you play with (the ball, what moves it and whether you may hold it), how you score, where the play may go, the rhythm of play, or what counts as rough. Each comes whole from one neighbour. Ideas that people would notice, like skates or a hoop, are likelier than small print.</li>
+<li><b>Whatever has to change to fit.</b> At most two more rules move, and only where at least three in five of the real sports with the borrowed idea do it that way. Anything still physically impossible (a puck that bounces, a table for eleven a side) is put right, and the rulebook says why.</li>
+</ul>
+<p>Up to two dozen versions are tried and the first that hangs together about as well as real sports do is kept. “Hangs together” is counted, not judged: for each pair of rules, how much more often do they turn up in the same real sport than chance would give? Names follow the habits of real ones: what sets it apart (ice hockey, netball), where the parent began (rugby, badminton), how many play (fives), what you do (curling) or the noise it makes (squash).</p>
 <h3>What the research turned up</h3>
 <ul>
 <li><b>Most modern sports are recent and deliberate.</b> A burst of codification between about 1845 and 1900 produced baseball, soccer, both rugbys, Australian and American football, lawn tennis, badminton, ice hockey, basketball, volleyball and netball. Several were written by one person in one winter.</li>
@@ -520,28 +556,28 @@
 </ul>
 <h3>The world map</h3>
 <p>The second view puts the same sports on the globe. A dot marks where a sport was invented, codified or first recorded, so the lineage lines become routes: rugby crossing to New Haven, cricket pads reaching Winnipeg, a Montevideo gym shrinking soccer to a basketball court. England is crowded because the Victorians wrote everything down first, not because they invented play.</p>
-<p>Tap a place and the blend comes from what is played there now. Each sport has a set of soft-edged hotspots with a strength from 0 to 10, where 10 means it is the dominant sport of that place, plus a small worldwide base for the truly global ones. The strongest few at the tapped point become the recipe. Out at sea, swimming, water polo and diving get a boost, because something has to.</p>
+<p>Tap a place and the new sport comes from what is played there now. Each sport has a set of soft-edged hotspots with a strength from 0 to 10, where 10 means it is the dominant sport of that place, plus a small worldwide base for the truly global ones. The strongest few at the tapped point are the ones it can draw on. Out at sea, swimming, water polo and diving get a boost, because something has to.</p>
 <p>Those strengths are my own estimates, cross-checked against published lists of each country's most popular and national sports. They are a sketch of the pattern (cricket across South Asia, baseball around the Caribbean and East Asia, basketball in the Philippines and Lithuania, archery in Bhutan, wrestling in Mongolia and Senegal), not survey data, and they blur at borders.</p>
 <h3>The pooling window</h3>
-<p>The second slider on Step 1 sets how far the blend reaches. On the rules map it softens the distance rule: at the tight end the nearest sport dominates; at the default, about five neighbours contribute; widen it and more distant sports join, until at "Whole map" distance stops mattering and every sport that exists counts, weighted only by how widely it is played. On the world map it averages what is played over a circle of land around the tap, drawn on the map, from a single point up to all the land on Earth. Land is counted by area, not by population, so at continental scale Canada and Siberia pull towards ice hockey more than their people would. At "Whole world" the blend is the planet's average sport, which is mostly soccer.</p>
+<p>The second slider on Step 1 sets how far a sport may reach for its parent and its ideas. On the rules map, at the tight end only the nearest sport counts; at the default there are about five neighbours to choose from; widen it and more distant sports join, until at "Whole map" distance stops mattering and any sport can lend to any other, weighted only by how widely it is played. Wide windows give the odder pairings. On the world map it averages what is played over a circle of land around the tap, drawn on the map, from a single point up to all the land on Earth. Land is counted by area, not by population, so at continental scale Canada and Siberia pull towards ice hockey more than their people would. At "Whole world" the parent is very often soccer.</p>
 <h3>Going back in time</h3>
 <p>The year slider changes three things at once.</p>
 <ul>
 <li><b>What exists.</b> Each sport is in play from the year it was first played (or, for very old ones, first recorded) and, for a few, only until it faded. Before 1500 BCE there is little but archery and wrestling. The Mesoamerican ballgame arrives around 1400 BCE, Olympic running, wrestling and boxing in the 700s BCE, cuju under the Han, mob football and real tennis in the Middle Ages, and then the Victorian burst.</li>
 <li><b>Where it is played, and how much.</b> Each hotspot on the world map has a year it took hold (and sometimes a year it faded). Where I had no date, the sport spreads outward from its birthplace at the speed of its age: about 15 km a year before 1500, 60 with ocean sailing, 400 with steamships and empire. On the rules map, a dot's size is how much of the world it occupied that year compared with today.</li>
-<li><b>How it was played.</b> A real sport is not one fixed thing. In 1864 soccer had rugby's offside law and no goalkeeper; until 1901 basketball had no dribble and nine a side; until 1906 gridiron had no forward pass; boxing was bare-knuckle until 1867 and fought in leather thongs at Olympia; referees wore bow ties until 1921. About sixty such changes are built in, and blends inherit the period version. On the rules map the dots drift as their rules change: early soccer sits close to rugby.</li>
+<li><b>How it was played.</b> A real sport is not one fixed thing. In 1864 soccer had rugby's offside law and no goalkeeper; until 1901 basketball had no dribble and nine a side; until 1906 gridiron had no forward pass; boxing was bare-knuckle until 1867 and fought in leather thongs at Olympia; referees wore bow ties until 1921. About sixty such changes are built in, and new sports inherit the period version. On the rules map the dots drift as their rules change: early soccer sits close to rugby.</li>
 </ul>
-<p>This is the clearest test of arbitrariness on the page. The same named sport, a few decades apart, would land in different places on the map.</p>
+<p>The same named sport, a few decades apart, would land in different places on the map.</p>
 <p>Caveats specific to time: a sport's period rules are applied worldwide, so 1000 CE wrestling is one thing everywhere; arrival dates are rounded and many are estimates; folk games before codification are represented only where a dataset sport stands in for them (mob football, lacrosse, sepak raga), so most of the world's traditional games are missing, and pre-modern Africa, Australia and the Pacific in particular look emptier than they were.</p>
 <h3>Jumps, throws and lifts</h3>
-<p>Twenty individual sports joined the map later: the eight jumps and throws of athletics, the marathon, race walking, cross country and the decathlon, the caber toss, weightlifting, rowing, alpine and cross-country skiing, ski jumping, biathlon and the modern pentathlon. Most of them needed a ninth kind of game, the <b>measured attempt</b>: nobody defends, you get a few tries, and a tape, a bar or three referees' lights decide. They land together in their own corner of the rules map, between the races and the judged sports, and they turn up in blends wherever the map leans that way.</p>
-<p>They are the best evidence on the page that rules are chosen. The men's javelin was redesigned in 1986, its centre of gravity moved forward, because throwers had got too good for the stadium; the 104.80 metre record set before the change can never be beaten. The marathon is 42.195 km because the 1908 London course ran from Windsor Castle to the royal box. The Fosbury flop became possible only when foam replaced the sawdust pit. The caber toss is not about distance at all. Weightlifting dropped the press in 1972 because its judges could no longer agree what a press was. And ski jumpers who spread their skis in a V flew further and were marked down for it until the judges gave in.</p>
+<p>Twenty individual sports joined the map later: the eight jumps and throws of athletics, the marathon, race walking, cross country and the decathlon, the caber toss, weightlifting, rowing, alpine and cross-country skiing, ski jumping, biathlon and the modern pentathlon. Most of them needed a ninth kind of game, the <b>measured attempt</b>: nobody defends, you get a few tries, and a tape, a bar or three referees' lights decide. They land together in their own corner of the rules map, between the races and the judged sports, and they lend their ideas wherever the map leans that way.</p>
+<p>Their rules have been changed on purpose more than most. The men's javelin was redesigned in 1986, its centre of gravity moved forward, because throwers had got too good for the stadium; the 104.80 metre record set before the change can never be beaten. The marathon is 42.195 km because the 1908 London course ran from Windsor Castle to the royal box. The Fosbury flop became possible only when foam replaced the sawdust pit. The caber toss is not about distance at all. Weightlifting dropped the press in 1972 because its judges could no longer agree what a press was. And ski jumpers who spread their skis in a V flew further and were marked down for it until the judges gave in.</p>
 <h3>Playing it</h3>
 <p>Step 4 can be watched or played. <b>Play the computer</b> hands you the home side; the computer still plays everyone else on it, and you take over whoever matters at that moment: the ball carrier or the nearest chaser, the receiver, the batter or pitcher, the thrower, the fighter, the runner, the diver. Every engine gets the same two buttons. A is the main act (shoot, hit, swing, throw, strike, take off) and B the second one (pass, switch, guard, jump, twist). The rules still bite you: in a one-touch sport the ball must leave your feet in under half a second, a must-pass restart cannot be shot, a tap before the gun is a false start.</p>
 <p><b>Play online</b> opens a room with a four-letter code on the same small Cloudflare relay Beat-Off and Crush Commando use. The host's browser runs the match and the rules, and sends the picture about fifteen times a second; the second player sends only their stick and buttons, so the two of you can never disagree about what happened. The second player also gets the host's sport, whatever their own map says. Anyone else who joins watches, and steps in if a player leaves.</p>
 <h3>The victory music</h3>
 <p>Each made-up sport also gets the music a crowd would play when it is won: the winners hear it at full time, with its words on the jumbotron, and the anthem section under the match shows where it came from. ${TRADS.length} traditions are written down the same way the sports are: eleven musical habits each (lead instrument, drums, meter, tempo, scale, harmony, shape, what the crowd does, hands and feet, noisemakers, words), with a place, a starting year and a reason tag. They run from Pindar's odes and the Roman triumph to sumo's tower drums, the zurkhaneh, Kırkpınar's davul and zurna, Naadam's praise singers, Bhutanese archery songs, kabaddi's one-breath cant, calypso at Lord's in 1950, Anfield's hymn, the Belgian "olé", the Brugge riff, the haka, samba drums, the bombo, vuvuzelas, college fight songs, the stadium organ and "Charge!", the goal horn, NFL Films brass, the TV theme, the stomp-stomp-clap, the synth anthem and the silence of Wimbledon.</p>
-<p>The music follows the pieces of the sport. Each donor sport passes on its own crowd's music (72% of its share) and the music of the town where it was born (28%), in proportion to how many of the sport's rules it gave. On the world map, the music of the place you tapped joins at 30%. Then each musical habit is spliced from one of those traditions by weighted draw, and a bandleader fixes what cannot be played: bagpipes force a drone, a bugle can only play its natural notes, a drum ends free time, vuvuzelas set the key to B-flat, and silence wins only if the sports that ask for it are the majority. The year slider applies too: before 1929 there is no stadium organ, before 1963 no terrace hymn, before 1985 no "olé".</p>
+<p>The music follows the sport's family. The parent sport has 60% of the say and the sports it borrowed from share the rest. Each passes on its own crowd's music (72% of its share) and the music of the town where it was born (28%). On the world map, the music of the place you tapped joins at 30%. Then each musical habit is spliced from one of those traditions by weighted draw, and a bandleader fixes what cannot be played: bagpipes force a drone, a bugle can only play its natural notes, a drum ends free time, vuvuzelas set the key to B-flat, and silence wins only if the sports that ask for it are the majority. The year slider applies too: before 1929 there is no stadium organ, before 1963 no terrace hymn, before 1985 no "olé".</p>
 <p>The band plays through the 16-bit sampler from The Mutt, so every tradition shares one sound and only its grammar differs; the crowd (roar, claps, stomps, shouts, applause) is synthesized. The tunes are generated: no real melody is copied, only each tradition's shape. Turn on Sound in the match to hear a sting at every score and the full piece at the end.</p>
 <p>Victory music sources: ${MSOURCES.map(s => `<a href="${s[1]}" target="_blank" rel="noopener">${esc(s[0])}</a>`).join("; ")}.</p>
 <h3>Caveats</h3>
@@ -642,7 +678,10 @@
     const on = document.querySelector("#steps button.on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
   document.querySelectorAll("#steps button").forEach(b => b.onclick = () => { show(b.dataset.p); });
-  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { show(b.dataset.go); window.scrollTo({ top: document.getElementById("steps").offsetTop, behavior: "auto" }); });
+  function go(p) { show(p); window.scrollTo({ top: document.getElementById("steps").offsetTop, behavior: "auto" }); }
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+  // on a phone the two sliders fold to a label each, so the map comes first
+  document.querySelectorAll(".timebar .yrrow").forEach(b => { b.onclick = () => { const t = b.parentElement, on = !t.classList.contains("open"); document.querySelectorAll(".timebar").forEach(o => o.classList.remove("open")); t.classList.toggle("open", on); }; });
   const reroll = () => { st.reroll++; regen(); if (st.panel === "match") window.scrollTo({ top: document.getElementById("steps").offsetTop }); };
   $("reroll").onclick = reroll; $("reroll2").onclick = reroll;
   let rz = 0; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (st.panel === "map") drawMap(); if (st.panel === "kit") renderKit(); if (st.panel === "match") sizeMatch(); }, 120); });

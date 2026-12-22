@@ -183,7 +183,8 @@ function placeMusic(ll, Y, n) {
 // Which traditions go into this sport's music, and how much of each.
 function musicMix(S, ctx) {
   const Y = S.year != null ? S.year : NOW, share = {};
-  let n = 0; for (const k in S.genes) { const d = S.genes[k].donor; if (SPORT[d]) { share[d] = (share[d] || 0) + 1; n++; } }
+  let n = 0; if (S.base) { const ad = S.adds || []; share[S.base] = ad.length ? 0.6 : 1; ad.forEach(a => share[a.from] = (share[a.from] || 0) + 0.4 / ad.length); n = 1; }
+  else for (const k in S.genes) { const d = S.genes[k].donor; if (SPORT[d]) { share[d] = (share[d] || 0) + 1; n++; } }
   if (!n) S.recipe.forEach(r => { share[r.id] = r.w; n += r.w; });
   const acc = {}, add = (t, w, why) => { if (!(w > 0)) return; const a = acc[t.id] || (acc[t.id] = { t, w: 0, via: [] }); a.w += w; if (!a.via.some(v => v.why === why.why && v.id === why.id)) a.via.push(why); };
   const local = ctx && ctx.ll ? 0.3 : 0;

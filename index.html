@@ -6,7 +6,7 @@
 <title>MEGAsportz</title>
 <meta name="description" content="A map of how sports are built. Tap the gaps between them to generate a sport nobody plays: its rules, its kit and a match.">
 <meta name="theme-color" content="#1c2a3a">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=1222">
 </head>
 <body>
 <header class="top">
@@ -16,16 +16,16 @@
 
 <section class="intro" id="intro">
   <div class="introbody">
-    <p class="big"><b>MEGAsportz makes up new sports from the 82 real ones.</b> It is a way of seeing how arbitrary sports are: almost every rule is something somebody chose, and most of them could easily have gone another way.</p>
+    <p class="big"><b>MEGAsportz makes up new sports from the 82 real ones.</b> Each new one starts as a real sport, borrows an idea or two from its neighbours, and changes whatever it must to still work. That is roughly how the real ones came about.</p>
     <button class="introsteps" id="introsteps" aria-expanded="false">How it works ▾</button>
     <div class="introdetail">
     <ol>
-      <li><b>Map.</b> Every real sport is a dot. Sports that share rules sit close together, and you can switch to a world map that puts each one where it is played. Tap anywhere, especially in the gaps, and the nearby sports are blended into one that nobody plays.</li>
-      <li><b>Rules.</b> The new sport's rulebook, written out. Each rule says which real sport it came from, and why that rule exists at all: for practical reasons, for safety, by accident of history, for class and custom, or for money and TV.</li>
-      <li><b>Kit.</b> What the players and officials wear, inherited the same way.</li>
-      <li><b>Match.</b> Watch it played, play it against the computer, or play a friend online. The crowd has its own victory anthem, built from the music of the places the sport's pieces came from.</li>
+      <li><b>Map.</b> Every real sport is a dot. Sports that share rules sit close together, and you can switch to a world map that puts each one where it is played. Tap anywhere, especially in the gaps, to get a sport that nobody plays.</li>
+      <li><b>Rules.</b> The new sport's rulebook, written out, with the borrowed and changed rules marked. Open any rule to see why it exists at all: for practical reasons, for safety, by accident of history, for class and custom, or for money and TV.</li>
+      <li><b>Kit.</b> What the players and officials wear.</li>
+      <li><b>Match.</b> Watch it played, play it against the computer, or play a friend online. The crowd has its own victory anthem, built from the music of its parent sports and the places they came from.</li>
     </ol>
-    <p class="fine">Slide the year back to see which sports existed then, widen the pooling window to blend from further away, or open the Workshop to splice rules by hand. The Notes say where everything comes from.</p>
+    <p class="fine">Slide the year back to see which sports existed then, widen the pooling window to borrow from further away, or open the Workshop to splice rules by hand. The Notes say where everything comes from.</p>
     </div>
     <div class="introbtns"><button class="go" id="introgo">Start: tap the map</button></div>
     <button class="introx" id="introx" aria-label="Close">×</button>
@@ -51,6 +51,7 @@
     </div>
     <div class="zoom"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button></div>
   </div>
+  <div class="bars">
   <div class="timebar">
     <div class="yrrow"><span class="yrl" id="yrlabel">Today</span><span class="yri" id="yrinfo"></span></div>
     <input type="range" id="yr" min="0" max="1000" step="1" value="1000" aria-label="Year">
@@ -61,26 +62,26 @@
     <input type="range" id="pool" min="0" max="1000" step="1" value="210" aria-label="Pooling window">
     <div class="eras" id="poolpre"></div>
   </div>
+  </div>
   <div class="mapwrap">
     <canvas id="map"></canvas>
   </div>
+  <div class="here" id="here"></div>
+  <div class="card" id="sportcard" hidden></div>
   <div class="toggles">
     <label><input type="checkbox" id="tLines" checked> Lineage</label>
     <label><input type="checkbox" id="tRegions" checked> Regions</label>
     <label><input type="checkbox" id="tAll"> All names</label>
   </div>
-  <div class="here" id="here"></div>
-  <div class="card" id="sportcard" hidden></div>
-  <div class="next"><button class="go" data-go="rules">Read its rulebook →</button></div>
 </section>
 
 <section class="panel" id="p-rules">
   <div id="rulebook"></div>
-  <div class="next two"><button class="ghost" id="reroll">Reroll this spot</button><button class="go" data-go="kit">See the kit →</button></div>
+  <div class="next two"><button class="ghost" id="reroll">Another version</button><button class="go" data-go="kit">See the kit →</button></div>
 </section>
 
 <section class="panel" id="p-kit">
-  <p class="lede"><b>Step 3.</b> What they wear, inherited piece by piece from the same neighbours. Most kit began as somebody's improvisation.</p>
+  <p class="lede"><b>Step 3.</b> What they wear: the parent sport's kit, plus whatever came with a borrowed idea. Most kit began as somebody's improvisation.</p>
   <canvas id="kitc"></canvas>
   <div id="kitlist"></div>
   <div class="next"><button class="go" data-go="match">Watch a match →</button></div>
@@ -112,7 +113,7 @@
   <p class="fine" id="matchfine"></p>
   <div class="anthemsec" id="anthemsec">
     <h3>The anthem</h3>
-    <p class="fine">What the crowd plays when this sport is won: the winners hear it at full time, and a short sting after each score (turn the sound on above). It is inherited from the places this sport's pieces came from, one musical habit at a time, and a bandleader fixes what cannot be played.</p>
+    <p class="fine">What the crowd plays when this sport is won: the winners hear it at full time, and a short sting after each score (turn the sound on above). It comes from the crowds and home towns of this sport's parents, one musical habit at a time, and a bandleader fixes what cannot be played.</p>
     <div class="anthem" id="anthem"></div>
     <div class="rollwrap"><canvas id="rollc"></canvas><div class="lyric" id="lyric"></div></div>
     <details class="mwhere"><summary>Where the music comes from</summary>
@@ -120,21 +121,21 @@
       <div id="mledger"></div>
     </details>
   </div>
-  <div class="next two"><button class="ghost" data-go="map">Back to the map</button><button class="go" id="reroll2">Reroll this spot</button></div>
+  <div class="next two"><button class="ghost" data-go="map">Back to the map</button><button class="go" id="reroll2">Another version</button></div>
 </section>
 
 
 <section class="panel" id="p-shop">
-  <p class="lede"><b>Workshop.</b> The full controls. Change how the map is drawn, or splice any rule by hand and see what the committee makes of it.</p>
+  <p class="lede"><b>Workshop.</b> The full controls. Change how the map is drawn, or change any rule by hand.</p>
   <h3>How the map is measured</h3>
   <div class="sliders" id="sliders"></div>
   <p class="fine">On the world map only the last two sliders apply; the first three shape the by-rules map.</p>
-  <h3>Splice a rule by hand</h3>
-  <p class="fine">Overrides stay on as you move around the map. Anything impossible gets amended, and the amendment is listed in the rulebook.</p>
+  <h3>Change a rule by hand</h3>
+  <p class="fine">Your rules stay on as you move around the map, until you clear them. If one of them makes the game impossible, something else changes to fit, and the rulebook says what and why.</p>
   <div class="splice" id="splice"></div>
-  <div class="next two"><button class="ghost" id="clearov">Clear overrides</button><button class="go" data-go="rules">Rulebook →</button></div>
+  <div class="next two"><button class="ghost" id="clearov">Clear my rules</button><button class="go" data-go="rules">Rulebook →</button></div>
   <h3>Share this sport</h3>
-  <p class="fine">The address bar holds the exact spot and roll. Copy it to send this sport to someone.</p>
+  <p class="fine">The address bar holds the exact spot, version and any rules you changed. Copy it to send this sport to someone.</p>
 </section>
 
 <section class="panel" id="p-notes">
@@ -142,16 +143,17 @@
 </section>
 </main>
 
-<footer><p>MEGAsportz · 82 real sports, 27 inheritable traits, one committee</p></footer>
+<footer><p>MEGAsportz · 82 real sports, 27 traits, and the gaps between them</p></footer>
 
-<script src="data.js"></script>
-<script src="time.js"></script>
-<script src="gen.js"></script>
-<script src="world.js"></script>
-<script src="geo.js"></script>
-<script src="draw.js"></script>
-<script src="sim.js"></script>
-<script src="music.js"></script>
-<script src="app.js"></script>
+<script src="data.js?v=1222"></script>
+<script src="time.js?v=1222"></script>
+<script src="gen.js?v=1222"></script>
+<script src="mix.js?v=1222"></script>
+<script src="world.js?v=1222"></script>
+<script src="geo.js?v=1222"></script>
+<script src="draw.js?v=1222"></script>
+<script src="sim.js?v=1222"></script>
+<script src="music.js?v=1222"></script>
+<script src="app.js?v=1222"></script>
 </body>
 </html>

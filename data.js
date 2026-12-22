@@ -1,4 +1,4 @@
-// MEGAsportz data: the "genes" every sport is built from, and 62 real sports scored on them.
+// MEGAsportz data: the "genes" every sport is built from, and 82 real sports scored on them.
 // Tags on each option say why the rule exists:
 //   P = practical / physics   S = safety   A = historical accident   C = class or custom   M = money or media
 "use strict";

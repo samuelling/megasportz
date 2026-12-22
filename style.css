@@ -266,3 +266,38 @@ details.why p.hist { border-left-color: var(--red); }
 /* game pad: never select, magnify or call out on a long press (iOS) */
 .touchpad, .touchpad * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
 .touchpad .btns button svg { width: 60%; height: 60%; display: block; margin: auto; pointer-events: none; }
+
+/* ---- the pitch: what it is, in a sentence ---- */
+.pitch { margin: 8px 0 4px; font-size: 17px; line-height: 1.45; }
+.sl { display: inline; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--ink); white-space: nowrap; }
+button.sl { cursor: pointer; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.sl i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--ink); margin-right: 4px; }
+.here { margin-top: 10px; }
+.here .next { margin: 12px 0 8px; }
+.near summary, .share { cursor: pointer; font: 700 13px var(--disp); letter-spacing: .06em; text-transform: uppercase; color: var(--green); }
+.extras { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; } .near { max-width: 100%; } .near[open] { flex: 1 0 100%; }
+.share { background: none; border: 0; padding: 0; }
+.mine { margin: 8px 0 0; padding: 7px 10px; background: var(--paper2); border-left: 4px solid var(--gold); font-size: 14px; }
+.unmine { background: none; border: 0; padding: 0; font: 700 13px var(--disp); text-decoration: underline; cursor: pointer; color: var(--ink); }
+/* rulebook rows: the parent's own rules stay quiet, news stands out */
+ol.rules li.r-borrow, ol.rules li.r-you, ol.rules li.r-follow, ol.rules li.r-fix { border-left: 5px solid var(--red); padding-left: 9px; margin-left: -14px; background: linear-gradient(90deg, rgba(210,69,46,.07), transparent 70%); }
+ol.rules li.r-follow, ol.rules li.r-fix { border-left-color: var(--ink); background: linear-gradient(90deg, rgba(28,42,58,.06), transparent 70%); }
+ol.rules li.r-you { border-left-color: var(--gold); }
+.src i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid var(--ink); }
+.src.borrow { color: var(--red); } .src.changed { color: var(--ink); }
+.goal .src { color: var(--gold); margin-top: 6px; } .goal .fit { color: inherit; opacity: .8; }
+.fit { grid-column: 2; margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: var(--mute); }
+.tagp { padding: 1px 6px; border-radius: 2px; color: #fff; font: 700 11.5px var(--disp); letter-spacing: .06em; text-transform: uppercase; }
+.key { margin: 14px 0 0; }
+.here .next > * { font-size: 15px; padding: 12px 8px; }
+@media (min-width: 641px) { .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; } .bars .timebar { margin: 0; min-width: 0; } .bars .yrl { font-size: 20px; } .bars .yri { font-size: 11px; } }
+@media (max-width: 640px) {
+  .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .bars .timebar { margin: 0; cursor: pointer; }
+  .bars .timebar:not(.open) input, .bars .timebar:not(.open) .eras, .bars .timebar:not(.open) .yri { display: none; }
+  .bars .timebar.open { grid-column: 1 / -1; order: 2; }
+  .bars .yrrow { cursor: pointer; }
+  .bars .yrl { font-size: 17px; }
+  .bars .yrl::before { display: block; font: 700 11px var(--disp); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); content: "Year ▾"; }
+  .bars .poolbar .yrl::before { content: "Reach ▾"; }
+}
